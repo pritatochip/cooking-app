@@ -6,11 +6,11 @@
 import SwiftUI
 import SwiftData
 
-/// Lets the user turn the changes they made during a cook into a new version of the recipe.
+/// Lets the user update their recipe based on a cook.
 ///
 /// The editor starts from the exact version that was cooked (not necessarily the
-/// current one), shows the cook's notes as a reference, and the user edits the
-/// recipe text by hand. Nothing is rewritten automatically.
+/// current one) and shows the cook's note as a reference. The user edits the
+/// recipe text by hand — the note never changes the recipe automatically.
 struct NewVersionFromCookView: View {
     let cook: Cook
 
@@ -19,7 +19,6 @@ struct NewVersionFromCookView: View {
 
     @State private var ingredients: String
     @State private var instructions: String
-    @State private var changeSummary: String
     @State private var isShowingNoChangesAlert = false
 
     init(cook: Cook) {
@@ -27,21 +26,15 @@ struct NewVersionFromCookView: View {
         // Start from the version that was actually used for this cook.
         _ingredients = State(initialValue: cook.recipeVersion?.ingredients ?? "")
         _instructions = State(initialValue: cook.recipeVersion?.instructions ?? "")
-        // The cook's notes usually make a good starting summary; the user can change it.
-        _changeSummary = State(initialValue: cook.adjustments ?? "")
     }
 
     var body: some View {
         NavigationStack {
             Form {
-                if let adjustments = cook.adjustments {
-                    Section {
-                        Text(adjustments)
-                            .italic()
-                    } header: {
-                        Text("Changes from this cook")
-                    } footer: {
-                        Text("Edit the recipe below to keep the changes you liked.")
+                if let note = cook.note, !note.isEmpty {
+                    Section("Note from this cook") {
+                        Text(note)
+                            .foregroundStyle(.secondary)
                     }
                 }
 
@@ -50,23 +43,18 @@ struct NewVersionFromCookView: View {
                         .frame(minHeight: 120)
                 }
 
-                Section("Instructions") {
+                Section {
                     TextEditor(text: $instructions)
                         .frame(minHeight: 160)
-                }
-
-                Section {
-                    TextField("What changed? (optional)", text: $changeSummary, axis: .vertical)
-                        .lineLimit(1...3)
                 } header: {
-                    Text("What changed?")
+                    Text("Instructions")
                 } footer: {
                     if let based = cook.recipeVersion {
                         Text("Based on Version \(based.versionNumber), the one you cooked. Your earlier versions and cooking history will stay as they are.")
                     }
                 }
             }
-            .navigationTitle("Update My Recipe")
+            .navigationTitle("Update Recipe")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -83,7 +71,7 @@ struct NewVersionFromCookView: View {
             .alert("No recipe changes to save", isPresented: $isShowingNoChangesAlert) {
                 Button("OK", role: .cancel) {}
             } message: {
-                Text("The ingredients and instructions are the same as the version you cooked. Edit them to include the changes you want to keep.")
+                Text("The ingredients and instructions are the same as the version you cooked.")
             }
         }
     }
@@ -100,22 +88,14 @@ struct NewVersionFromCookView: View {
             return
         }
 
-        let summary = changeSummary.trimmingCharacters(in: .whitespacesAndNewlines)
         recipe.createNewVersion(
             basedOn: parent,
             ingredients: ingredients,
             instructions: instructions,
-            changeSummary: summary.isEmpty ? nil : summary,
+            changeSummary: nil,
             in: modelContext
         )
         dismiss()
-    }
-}
-
-extension Cook {
-    /// Whether this cook's adjustments can be turned into a new recipe version.
-    var canBecomeRecipeVersion: Bool {
-        adjustments != nil && recipeVersion != nil && recipe != nil
     }
 }
 
@@ -132,7 +112,7 @@ extension Cook {
         recipe: recipe,
         recipeVersion: recipe.currentVersion,
         rating: 8,
-        adjustments: "Used less sugar and baked two minutes longer."
+        note: "Less sugar and baked two minutes shorter. Best batch yet."
     )
     context.insert(cook)
     return NewVersionFromCookView(cook: cook)

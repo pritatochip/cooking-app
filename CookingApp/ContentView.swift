@@ -6,19 +6,23 @@
 //
 
 import SwiftUI
+import SwiftData
 
+/// The app's top level: a tab bar with Home and Recipe Box.
 struct ContentView: View {
     var body: some View {
-        VStack {
-            Image(systemName: "globe")
-                .imageScale(.large)
-                .foregroundStyle(.tint)
-            Text("Hello, world!")
+        TabView {
+            Tab("Home", systemImage: "house") {
+                HomeView()
+            }
+            Tab("Recipe Box", systemImage: "book") {
+                RecipeLibraryView()
+            }
         }
-        .padding()
     }
 }
 
 #Preview {
     ContentView()
+        .modelContainer(for: [Recipe.self, Cook.self, Dish.self], inMemory: true)
 }

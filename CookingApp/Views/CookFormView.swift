@@ -5,14 +5,15 @@
 
 import SwiftUI
 import SwiftData
-import PhotosUI
 
-/// A form for logging a new cook or editing/deleting an existing one. Presented as a sheet.
+/// A form for logging a recipe cook, or viewing/editing/deleting any existing cook.
+/// Presented as a sheet.
 ///
-/// - `CookFormView(recipe: someRecipe)` logs a new cook for that recipe.
-/// - `CookFormView(cook: someCook)` edits that cook in place.
+/// - `CookFormView(recipe: someRecipe)` logs a new cook of that recipe ("I Made This").
+/// - `CookFormView(cook: someCook)` edits that cook. Casual cooks (no recipe) can
+///   change their dish name; recipe cooks offer "Update Recipe".
 struct CookFormView: View {
-    /// The recipe a new cook will belong to (only used when adding).
+    /// The recipe this cook follows, or `nil` for a casual cook.
     private let recipe: Recipe?
     /// The cook being edited, or `nil` when adding a new one.
     private let cookToEdit: Cook?
@@ -20,79 +21,107 @@ struct CookFormView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
 
+    @State private var dishName: String
     @State private var date: Date
+    @State private var isRated: Bool
     @State private var rating: Int
-    @State private var notes: String
-    @State private var wouldMakeAgain: Bool
+    @State private var note: String
 
     // Photo state
-    @State private var selectedPhotoItem: PhotosPickerItem?
     /// A newly picked photo as a resized, compressed JPEG. Written to disk only on Save.
     @State private var newPhotoJPEGData: Data?
-    /// A preview image built from `newPhotoJPEGData`.
-    @State private var newPhotoPreview: UIImage?
     @State private var isLoadingPhoto = false
     /// Whether to keep the cook's existing photo. Set to `false` when the user taps Remove.
     @State private var keepExistingPhoto = true
 
     @State private var isShowingDeleteConfirmation = false
+    @State private var isShowingUpdateRecipe = false
 
     /// Log a new cook for a recipe.
     init(recipe: Recipe) {
         self.recipe = recipe
         cookToEdit = nil
+        _dishName = State(initialValue: recipe.dish?.name ?? recipe.title)
         _date = State(initialValue: .now)
-        _rating = State(initialValue: 5)
-        _notes = State(initialValue: "")
-        _wouldMakeAgain = State(initialValue: true)
+        _isRated = State(initialValue: false)
+        _rating = State(initialValue: 7)
+        _note = State(initialValue: "")
     }
 
     /// Edit an existing cook.
     init(cook: Cook) {
         recipe = cook.recipe
         cookToEdit = cook
+        _dishName = State(initialValue: cook.displayName)
         _date = State(initialValue: cook.date)
-        _rating = State(initialValue: min(max(Int(cook.rating.rounded()), 1), 10))
-        _notes = State(initialValue: cook.notes)
-        _wouldMakeAgain = State(initialValue: cook.wouldMakeAgain)
+        _isRated = State(initialValue: cook.rating != nil)
+        _rating = State(initialValue: min(max(Int((cook.rating ?? 7).rounded()), 1), 10))
+        _note = State(initialValue: cook.note ?? "")
     }
 
-    /// The filename of the saved photo currently shown, if the user is keeping it.
-    private var existingPhotoFilename: String? {
-        keepExistingPhoto ? cookToEdit?.photoFilename : nil
+    /// The note, trimmed, or `nil` if blank.
+    private var trimmedNote: String? {
+        let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
     }
 
-    /// Whether the form currently shows any photo (new or existing).
-    private var hasPhoto: Bool {
-        newPhotoPreview != nil || existingPhotoFilename != nil
+    /// Whether this is a casual cook (not following a saved recipe).
+    private var isCasual: Bool {
+        recipe == nil
+    }
+
+    private var canSave: Bool {
+        !isLoadingPhoto && (!isCasual || !Dish.cleanedName(dishName).isEmpty)
     }
 
     var body: some View {
         NavigationStack {
             Form {
+                Section("What did you make?") {
+                    if let recipe {
+                        LabeledContent("Recipe", value: recipe.title)
+                        if let version = cookToEdit?.recipeVersion ?? recipe.currentVersion,
+                           recipe.versions.count > 1 {
+                            LabeledContent("Version", value: "\(version.versionNumber)")
+                        }
+                    } else {
+                        TextField("Dish name", text: $dishName)
+                    }
+                }
+
+                PhotoPickerSection(
+                    existingFilename: cookToEdit?.photoFilename,
+                    keepExistingPhoto: $keepExistingPhoto,
+                    newPhotoJPEGData: $newPhotoJPEGData,
+                    isLoading: $isLoadingPhoto
+                )
+
+                Section {
+                    Toggle("Add a rating", isOn: $isRated.animation())
+                    if isRated {
+                        Stepper(value: $rating, in: 1...10) {
+                            Label("\(rating)/10", systemImage: "star.fill")
+                        }
+                    }
+                }
+
+                Section("Note") {
+                    TextField("Note", text: $note, prompt: Text("Optional"), axis: .vertical)
+                        .lineLimit(2...8)
+                }
+
                 Section {
                     DatePicker("Date", selection: $date, displayedComponents: .date)
                 }
 
-                Section("Rating") {
-                    Stepper(value: $rating, in: 1...10) {
-                        Label("\(rating)/10", systemImage: "star.fill")
-                    }
-                }
-
-                photoSection
-
-                Section("Notes") {
-                    TextEditor(text: $notes)
-                        .frame(minHeight: 120)
-                }
-
-                Section {
-                    Toggle("Would make again", isOn: $wouldMakeAgain)
-                }
-
-                if cookToEdit != nil {
+                if let cookToEdit {
                     Section {
+                        // A quiet way to fold what you learned back into the recipe.
+                        if cookToEdit.canUpdateRecipe {
+                            Button("Update Recipe", systemImage: "square.and.pencil") {
+                                isShowingUpdateRecipe = true
+                            }
+                        }
                         Button("Delete Cook", systemImage: "trash", role: .destructive) {
                             isShowingDeleteConfirmation = true
                         }
@@ -111,11 +140,8 @@ struct CookFormView: View {
                     Button("Save") {
                         save()
                     }
-                    .disabled(isLoadingPhoto)
+                    .disabled(!canSave)
                 }
-            }
-            .task(id: selectedPhotoItem) {
-                await loadSelectedPhoto()
             }
             .confirmationDialog(
                 "Delete this cook?",
@@ -128,62 +154,12 @@ struct CookFormView: View {
             } message: {
                 Text("This will permanently delete this cook and its photo.")
             }
-        }
-    }
-
-    private var photoSection: some View {
-        Section("Photo") {
-            if isLoadingPhoto {
-                ProgressView()
-                    .frame(maxWidth: .infinity)
-            } else if let newPhotoPreview {
-                CookPhotoImage(image: newPhotoPreview)
-                    .listRowInsets(EdgeInsets())
-            } else if let existingPhotoFilename {
-                CookPhotoView(filename: existingPhotoFilename)
-                    .listRowInsets(EdgeInsets())
-            }
-
-            PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
-                Label(hasPhoto ? "Change Photo" : "Choose Photo", systemImage: "photo.on.rectangle")
-            }
-
-            if hasPhoto {
-                Button("Remove Photo", systemImage: "trash", role: .destructive) {
-                    selectedPhotoItem = nil
-                    newPhotoJPEGData = nil
-                    newPhotoPreview = nil
-                    keepExistingPhoto = false
+            .sheet(isPresented: $isShowingUpdateRecipe) {
+                if let cookToEdit {
+                    NewVersionFromCookView(cook: cookToEdit)
                 }
             }
         }
-    }
-
-    /// Loads the picked photo, then resizes and compresses it in the background.
-    private func loadSelectedPhoto() async {
-        guard let selectedPhotoItem else {
-            newPhotoJPEGData = nil
-            newPhotoPreview = nil
-            return
-        }
-
-        isLoadingPhoto = true
-        defer { isLoadingPhoto = false }
-
-        guard let originalData = try? await selectedPhotoItem.loadTransferable(type: Data.self) else {
-            return
-        }
-
-        // Resizing a full-size photo is slow, so do it off the main thread.
-        let jpegData = await Task.detached {
-            PhotoStorage.makeResizedJPEG(from: originalData)
-        }.value
-
-        // If the user picked a different photo while this one was loading, ignore it.
-        guard !Task.isCancelled, let jpegData else { return }
-
-        newPhotoJPEGData = jpegData
-        newPhotoPreview = UIImage(data: jpegData)
     }
 
     /// Saves the form, then closes the sheet.
@@ -199,6 +175,9 @@ struct CookFormView: View {
     private func insertNewCook() {
         guard let recipe else { return }
 
+        // Make sure the recipe has a dish so the cook can share it.
+        recipe.createDishIfNeeded(in: modelContext)
+
         // If writing the photo fails, the cook is still saved without it.
         var photoFilename: String?
         if let newPhotoJPEGData {
@@ -207,21 +186,30 @@ struct CookFormView: View {
 
         let cook = Cook(
             recipe: recipe,
+            // Record which version of the recipe was followed this time.
+            recipeVersion: recipe.currentVersion,
             date: date,
-            rating: Double(rating),
-            notes: notes.trimmingCharacters(in: .whitespacesAndNewlines),
-            wouldMakeAgain: wouldMakeAgain,
+            rating: isRated ? Double(rating) : nil,
+            note: trimmedNote,
             photoFilename: photoFilename
         )
         modelContext.insert(cook)
+        cook.dish = recipe.dish
+        try? modelContext.save()
     }
 
     /// Applies the form's values to an existing cook and cleans up any replaced photo.
     private func updateExistingCook(_ cook: Cook) {
         cook.date = date
-        cook.rating = Double(rating)
-        cook.notes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
-        cook.wouldMakeAgain = wouldMakeAgain
+        cook.rating = isRated ? Double(rating) : nil
+        cook.note = trimmedNote
+
+        // Casual cooks can be renamed. Reuse a matching dish, or create a new one.
+        var previousDish: Dish?
+        if isCasual, Dish.matchKey(for: dishName) != Dish.matchKey(for: cook.displayName) {
+            previousDish = cook.dish
+            cook.dish = Dish.findOrCreate(named: dishName, in: modelContext)
+        }
 
         let oldFilename = cook.photoFilename
         var fileToDelete: String?
@@ -243,6 +231,7 @@ struct CookFormView: View {
         if let fileToDelete {
             PhotoStorage.delete(filename: fileToDelete)
         }
+        modelContext.deleteDishIfUnused(previousDish)
     }
 
     private func deleteCook() {
@@ -270,7 +259,8 @@ struct CookFormView: View {
     )
     let recipe = Recipe(title: "Spaghetti Carbonara")
     container.mainContext.insert(recipe)
-    let cook = Cook(recipe: recipe, rating: 8, notes: "Great!", wouldMakeAgain: true)
+    recipe.createFirstVersionIfNeeded(in: container.mainContext)
+    let cook = Cook(recipe: recipe, recipeVersion: recipe.currentVersion, rating: 8, note: "Great!")
     container.mainContext.insert(cook)
     return CookFormView(cook: cook)
         .modelContainer(container)
