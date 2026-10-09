@@ -1,0 +1,169 @@
+//
+//  ImportDraft.swift
+//  CookingApp
+//
+
+import Foundation
+import SwiftData
+
+/// How a recipe got into the app. Saved as `RecipeSource.importMethod`.
+/// The raw strings are persisted, so never rename them.
+nonisolated enum ImportMethod: String, Hashable, Sendable {
+    case manual                     // typed in by the user ("Create My Own")
+    case link                       // imported from a web link
+    case photo                      // future: photo of a recipe / cookbook page
+    case screenshot                 // future: screenshot
+    case pastedText = "pasted_text" // future: pasted recipe text
+}
+
+/// A recipe *before* the user approves it. Not saved anywhere until the user taps Save.
+///
+/// Every way of adding a recipe — typing it, a website link, and later photos,
+/// screenshots, pasted text, or shared social links — produces an `ImportDraft`.
+/// The draft is shown in `ReviewRecipeView`, and `saveAsNewRecipe(in:)` is the one
+/// place that turns any draft into a real Recipe.
+///
+/// Recipe content (title, ingredients, instructions) is kept separate from
+/// source details (who/where it came from). Source fields stay `nil` unless
+/// they were actually found — nothing is guessed.
+nonisolated struct ImportDraft: Hashable, Sendable {
+    // MARK: The user's recipe
+    var title = ""
+    var ingredients = ""
+    var instructions = ""
+
+    // MARK: Where it came from
+    var sourceType: RecipeSourceType = .original
+    /// e.g. "Instagram". Only for platforms; websites use `sourceName`.
+    var platformName: String?
+    /// The person who made the recipe, e.g. "Claire Saffitz" or "@bakername".
+    var creatorName: String?
+    /// The publication or site, e.g. "NYT Cooking" or "Sally's Baking Addiction".
+    var sourceName: String?
+    /// The recipe's name as published (kept even if the user renames their copy).
+    var originalTitle: String?
+    var originalURL: String?
+    var importMethod: ImportMethod = .manual
+
+    // MARK: Import extras (not saved)
+    /// A picture of the dish found at the source, if any.
+    var imageURL: URL?
+    /// Friendly notes about anything the import couldn't find.
+    var warnings: [String] = []
+
+    /// A blank draft for "Create My Own".
+    static var manual: ImportDraft { ImportDraft() }
+
+    var isImported: Bool {
+        importMethod != .manual
+    }
+}
+
+// MARK: - Source display
+
+extension ImportDraft {
+    /// The source type that will actually be saved. A "Create My Own" recipe stays
+    /// original unless the user adds details saying it came from somewhere else.
+    var effectiveSourceType: RecipeSourceType {
+        guard sourceType == .original else { return sourceType }
+        if Self.clean(originalURL) != nil { return .website }
+        if Self.clean(sourceName) != nil || Self.clean(creatorName) != nil { return .other }
+        return .original
+    }
+
+    /// The source's domain, e.g. "sallysbakingaddiction.com".
+    var host: String? {
+        Self.clean(originalURL).flatMap(RecipeSource.displayHost(for:))
+    }
+
+    /// The main source line, e.g. "Sally's Baking Addiction" or "Instagram · @creator".
+    var attributionHeadline: String {
+        switch effectiveSourceType {
+        case .original:
+            return "Original recipe"
+        case .instagram, .tiktok, .youtube:
+            let platform = Self.clean(platformName) ?? effectiveSourceType.displayName
+            return [platform, RecipeSource.handle(for: Self.clean(creatorName))]
+                .compactMap { $0 }
+                .joined(separator: " · ")
+        default:
+            return Self.clean(sourceName) ?? Self.clean(creatorName) ?? host ?? effectiveSourceType.displayName
+        }
+    }
+
+    /// A secondary source line, e.g. "By Claire Saffitz · cooking.nytimes.com".
+    var attributionDetail: String? {
+        switch effectiveSourceType {
+        case .original:
+            return "Created by you"
+        case .instagram, .tiktok, .youtube:
+            return host
+        default:
+            var parts: [String] = []
+            if let creator = Self.clean(creatorName), creator != attributionHeadline {
+                parts.append("By \(creator)")
+            }
+            if let host, host != attributionHeadline {
+                parts.append(host)
+            }
+            return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        }
+    }
+
+    /// Trims text and turns blank text into `nil`.
+    static func clean(_ text: String?) -> String? {
+        guard let trimmed = text?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else {
+            return nil
+        }
+        return trimmed
+    }
+}
+
+// MARK: - Saving
+
+extension ImportDraft {
+    /// Turns this draft into a real recipe. This is the single save path for every
+    /// way of adding a recipe. It creates:
+    /// - the Recipe,
+    /// - Version 1 (from the reviewed ingredients and instructions), set as current,
+    /// - a RecipeSource recording where it came from,
+    /// - a link to a Dish (reusing one with the same name if it exists).
+    @MainActor
+    @discardableResult
+    func saveAsNewRecipe(in context: ModelContext) -> Recipe {
+        let title = Self.clean(self.title) ?? "Untitled Recipe"
+        let url = Self.clean(originalURL)
+        let ingredients = self.ingredients.trimmingCharacters(in: .whitespacesAndNewlines)
+        let instructions = self.instructions.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        let recipe = Recipe(
+            title: title,
+            sourceURL: url,  // legacy field, kept in sync
+            ingredients: ingredients,
+            instructions: instructions
+        )
+        context.insert(recipe)
+
+        // Version 1 is exactly the content the user reviewed, and becomes current.
+        recipe.createFirstVersionIfNeeded(in: context)
+
+        // Provenance is stored field by field, never squashed into one string.
+        let source = RecipeSource(
+            sourceType: effectiveSourceType,
+            platformName: Self.clean(platformName),
+            creatorName: Self.clean(creatorName),
+            sourceName: Self.clean(sourceName),
+            originalTitle: Self.clean(originalTitle),
+            originalURL: url,
+            importedAt: .now,
+            importMethod: importMethod.rawValue
+        )
+        context.insert(source)
+        recipe.source = source
+
+        recipe.dish = Dish.findOrCreate(named: title, in: context)
+
+        try? context.save()
+        return recipe
+    }
+}
