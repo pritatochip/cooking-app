@@ -6,7 +6,8 @@
 import SwiftUI
 import SwiftData
 
-/// The single review-and-save step for every new recipe, typed or imported.
+/// The single review-and-save step for every new recipe — typed, linked,
+/// read from photos, or pasted.
 ///
 /// The top part is the user's recipe (title, ingredients, instructions), fully editable.
 /// Below it, kept visibly separate, is where the recipe came from.
@@ -16,10 +17,15 @@ struct ReviewRecipeView: View {
 
     @Environment(\.modelContext) private var modelContext
     @State private var draft: ImportDraft
-    @State private var isEditingSource = false
+    @State private var isShowingOriginalText: Bool
 
     init(draft: ImportDraft, onSaved: @escaping (Recipe) -> Void) {
         _draft = State(initialValue: draft)
+        // If nothing could be sorted into ingredients or steps, open the original
+        // text right away so the user can copy from it.
+        _isShowingOriginalText = State(
+            initialValue: draft.rawText != nil && draft.ingredients.isEmpty && draft.instructions.isEmpty
+        )
         self.onSaved = onSaved
     }
 
@@ -29,10 +35,14 @@ struct ReviewRecipeView: View {
 
     var body: some View {
         Form {
-            if !draft.warnings.isEmpty {
+            if draft.needsReview || !draft.warnings.isEmpty {
                 Section {
+                    if draft.needsReview {
+                        Label("Some parts of this recipe may need review.", systemImage: "exclamationmark.circle")
+                            .font(.subheadline.weight(.medium))
+                    }
                     ForEach(draft.warnings, id: \.self) { warning in
-                        Label(warning, systemImage: "exclamationmark.circle")
+                        Text(warning)
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
@@ -42,19 +52,20 @@ struct ReviewRecipeView: View {
             // MARK: The user's recipe
             Section {
                 TextField("Title", text: $draft.title, prompt: Text("Recipe name"), axis: .vertical)
-                    .font(.title3.weight(.semibold))
-                    .fontDesign(.serif)
+                    .font(.appTitle3)
             } header: {
                 Text("Your Recipe")
             }
 
             Section("Ingredients") {
                 TextEditor(text: $draft.ingredients)
+                    .font(.appBody)
                     .frame(minHeight: 140)
             }
 
             Section {
                 TextEditor(text: $draft.instructions)
+                    .font(.appBody)
                     .frame(minHeight: 180)
             } header: {
                 Text("Instructions")
@@ -62,40 +73,44 @@ struct ReviewRecipeView: View {
                 Text("One ingredient or step per line. Change anything you like — this becomes Version 1 of your recipe.")
             }
 
+            if let rawText = draft.rawText {
+                Section {
+                    DisclosureGroup("Original extracted text", isExpanded: $isShowingOriginalText) {
+                        // A read-only editor so the user can select and copy any part of it.
+                        TextEditor(text: .constant(rawText))
+                            .font(.appFootnote)
+                            .frame(minHeight: 200, maxHeight: 360)
+                    }
+                } footer: {
+                    Text("For reference while you review. Copy anything that was missed into the fields above. This text isn't saved.")
+                }
+            }
+
             // MARK: Where it came from
             Section {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(draft.attributionHeadline)
-                        .font(.headline)
+                        .font(.appHeading)
                     if let detail = draft.attributionDetail {
                         Text(detail)
-                            .font(.subheadline)
+                            .font(.appSubheadline)
                             .foregroundStyle(.secondary)
                     }
                 }
                 .padding(.vertical, 2)
 
-                DisclosureGroup(
-                    draft.isImported ? "Correct Source Details" : "Add Source Details",
-                    isExpanded: $isEditingSource
-                ) {
-                    sourceField("Creator", prompt: "e.g. Claire Saffitz or @bakername", keyPath: \.creatorName)
-                    if draft.platformName != nil {
-                        sourceField("Platform", prompt: "e.g. Instagram", keyPath: \.platformName)
+                Picker("Where is this recipe from?", selection: $draft.chosenSourceType) {
+                    Text("Not sure").tag(RecipeSourceType?.none)
+                    ForEach(RecipeSourceType.userChoices, id: \.self) { type in
+                        Text(type.choiceLabel).tag(RecipeSourceType?.some(type))
                     }
-                    sourceField("Publication or site", prompt: "e.g. NYT Cooking", keyPath: \.sourceName)
-                    sourceField("Original title", prompt: "As it was published", keyPath: \.originalTitle)
-                    sourceField("Link", prompt: "https://", keyPath: \.originalURL)
-                        .keyboardType(.URL)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
                 }
+
+                sourceFields
             } header: {
                 Text("Original Source")
             } footer: {
-                Text(draft.isImported
-                     ? "This describes where the recipe came from. It stays with your recipe, even as you change it."
-                     : "If this recipe came from a cookbook, a friend, or a website, you can note it here.")
+                Text(sourceFooter)
             }
         }
         .navigationTitle(draft.isImported ? "Review Recipe" : "New Recipe")
@@ -108,6 +123,57 @@ struct ReviewRecipeView: View {
                 }
                 .disabled(!canSave)
             }
+        }
+    }
+
+    // MARK: Source details
+
+    /// Optional detail fields, labeled to fit the chosen kind of source.
+    @ViewBuilder
+    private var sourceFields: some View {
+        let type = draft.chosenSourceType
+
+        if draft.usesCreator {
+            switch type {
+            case .instagram, .tiktok, .youtube:
+                sourceField("Username", prompt: "@username", keyPath: \.creatorName)
+            case .cookbook:
+                sourceField("Author", prompt: "e.g. Claire Saffitz", keyPath: \.creatorName)
+            case .friend:
+                sourceField("Who", prompt: "e.g. Grandma", keyPath: \.creatorName)
+            default:
+                sourceField("Creator", prompt: "e.g. Claire Saffitz", keyPath: \.creatorName)
+            }
+        }
+        if draft.usesSourceName {
+            switch type {
+            case .cookbook:
+                sourceField("Cookbook", prompt: "e.g. Dessert Person", keyPath: \.sourceName)
+            case .website:
+                sourceField("Website", prompt: "e.g. NYT Cooking", keyPath: \.sourceName)
+            default:
+                sourceField("Source", prompt: "Cookbook, site, or publication", keyPath: \.sourceName)
+            }
+        }
+        if draft.usesOriginalTitle {
+            sourceField("Original title", prompt: "As it was published", keyPath: \.originalTitle)
+        }
+        if draft.usesLink {
+            sourceField("Link", prompt: "https://", keyPath: \.originalURL)
+                .keyboardType(.URL)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+        }
+    }
+
+    private var sourceFooter: String {
+        switch draft.importMethod {
+        case .link:
+            "These details were found on the page. Correct anything that's wrong. They stay with your recipe, even as you change it."
+        case .manual:
+            "If this recipe came from a cookbook, a friend, or a website, you can note it here."
+        case .photoOCR, .screenshotOCR, .pastedText:
+            "Optional. Add whatever you know about where this recipe came from — nothing here is filled in automatically."
         }
     }
 
@@ -143,6 +209,25 @@ struct ReviewRecipeView: View {
     draft.importMethod = .link
     return NavigationStack {
         ReviewRecipeView(draft: draft) { _ in }
+    }
+    .modelContainer(for: [Recipe.self, Cook.self, Dish.self], inMemory: true)
+}
+
+#Preview("From Screenshots") {
+    let text = """
+    bakername
+    Brown Butter Chocolate Chip Cookies 🍪
+    Ingredients:
+    1 cup butter, browned
+    2 1/4 cups flour
+    1 tsp baking soda
+    Method:
+    1. Brown the butter and let it cool.
+    2. Mix everything together and bake at 350°F for 11 minutes.
+    #cookies #baking
+    """
+    return NavigationStack {
+        ReviewRecipeView(draft: .fromText(text, method: .screenshotOCR)) { _ in }
     }
     .modelContainer(for: [Recipe.self, Cook.self, Dish.self], inMemory: true)
 }
