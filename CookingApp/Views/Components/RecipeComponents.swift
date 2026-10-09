@@ -1,0 +1,255 @@
+//
+//  RecipeComponents.swift
+//  CookingApp
+//
+
+import SwiftUI
+
+// MARK: - Display helpers (computed from existing data; nothing is stored)
+
+extension Recipe {
+    /// The recipe's cooks, newest first.
+    var cooksNewestFirst: [Cook] {
+        cooks.sorted { $0.date > $1.date }
+    }
+
+    /// The photo from the most recent cook that has one, used as the recipe's picture.
+    var latestPhotoFilename: String? {
+        cooksNewestFirst.lazy.compactMap(\.photoFilename).first
+    }
+
+    /// A quiet provenance line, e.g. "Original recipe" or "Adapted from example.com".
+    var attributionText: String? {
+        if let source {
+            return source.attributionText
+        }
+        // Fallback for any recipe that hasn't been given a source yet.
+        return sourceURL.flatMap(RecipeSource.displayHost(for:)).map { "Adapted from \($0)" }
+    }
+
+    /// A web link for the source, if there's a valid one.
+    var sourceLink: URL? {
+        guard let string = displaySourceURL, let url = URL(string: string), url.scheme != nil else {
+            return nil
+        }
+        return url
+    }
+
+    /// e.g. "Cooked 3 times", or `nil` if it hasn't been cooked.
+    var cookedCountText: String? {
+        switch cooks.count {
+        case 0: nil
+        case 1: "Cooked once"
+        default: "Cooked \(cooks.count) times"
+        }
+    }
+
+    /// e.g. "Version 2", or `nil` when there's only one version (most people never need to see it).
+    var versionLabel: String? {
+        guard versions.count > 1, let currentVersion else { return nil }
+        return "Version \(currentVersion.versionNumber)"
+    }
+}
+
+// MARK: - Thumbnail
+
+/// A recipe's picture: its latest cook photo, or a calm placeholder.
+struct RecipeThumbnail: View {
+    let recipe: Recipe
+    var cornerRadius: CGFloat = 12
+
+    var body: some View {
+        if let filename = recipe.latestPhotoFilename {
+            CookPhotoView(filename: filename, aspectRatio: 1, cornerRadius: cornerRadius)
+        } else {
+            PhotoPlaceholder(cornerRadius: cornerRadius)
+        }
+    }
+}
+
+/// A neutral square used when there's no photo. Doesn't nag the user to add one.
+struct PhotoPlaceholder: View {
+    var cornerRadius: CGFloat = 12
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: cornerRadius)
+            .fill(.fill.tertiary)
+            .aspectRatio(1, contentMode: .fit)
+            .overlay {
+                Image(systemName: "fork.knife")
+                    .font(.title3)
+                    .foregroundStyle(.tertiary)
+            }
+            .accessibilityHidden(true)
+    }
+}
+
+// MARK: - Provenance
+
+/// The recipe's provenance line in a quiet style. Tappable when there's a web link.
+struct SourceAttributionView: View {
+    let recipe: Recipe
+    /// Whether to open the source link when tapped (off inside list rows).
+    var isLinked = true
+
+    var body: some View {
+        if let text = recipe.attributionText {
+            if isLinked, let link = recipe.sourceLink {
+                Link(destination: link) {
+                    HStack(spacing: 4) {
+                        Text(text)
+                        Image(systemName: "arrow.up.right")
+                            .imageScale(.small)
+                    }
+                }
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            } else {
+                Text(text)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+// MARK: - Recipe text, formatted for cooking
+
+/// Ingredients and instructions laid out for someone actively cooking:
+/// one ingredient per line, and numbered, well-spaced steps.
+struct RecipeTextView: View {
+    let ingredients: String
+    let instructions: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 32) {
+            VStack(alignment: .leading, spacing: 12) {
+                SectionHeading("Ingredients")
+                let lines = Self.ingredientLines(from: ingredients)
+                if lines.isEmpty {
+                    EmptyLine("No ingredients added.")
+                } else {
+                    ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                        IngredientLine(text: line)
+                    }
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 12) {
+                SectionHeading("Instructions")
+                let steps = Self.steps(from: instructions)
+                if steps.isEmpty {
+                    EmptyLine("No instructions added.")
+                } else if steps.count == 1 {
+                    // A single paragraph reads better without a lone "1".
+                    Text(steps[0])
+                        .lineSpacing(4)
+                } else {
+                    VStack(alignment: .leading, spacing: 20) {
+                        ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
+                            StepRow(number: index + 1, text: step)
+                        }
+                    }
+                }
+            }
+        }
+        .textSelection(.enabled)
+    }
+
+    /// Non-empty lines, with any leading "-", "•", or "*" bullet removed.
+    static func ingredientLines(from text: String) -> [String] {
+        text.split(whereSeparator: \.isNewline)
+            .map { line in
+                var line = line.trimmingCharacters(in: .whitespaces)
+                if let first = line.first, "-•*".contains(first) {
+                    line = String(line.dropFirst()).trimmingCharacters(in: .whitespaces)
+                }
+                return line
+            }
+            .filter { !$0.isEmpty }
+    }
+
+    /// Non-empty lines, with any existing "1." / "2)" / "Step 3:" numbering removed
+    /// (the view adds its own numbers).
+    static func steps(from text: String) -> [String] {
+        let numbering = #/^(?:step\s*\d+[.):]?|\d+[.):])\s*/#.ignoresCase()
+        return text.split(whereSeparator: \.isNewline)
+            .map { line in
+                let line = line.trimmingCharacters(in: .whitespaces)
+                return line.replacing(numbering, with: "", maxReplacements: 1)
+            }
+            .filter { !$0.isEmpty }
+    }
+}
+
+/// A section title like "Ingredients", in a warm serif style.
+struct SectionHeading: View {
+    let title: String
+
+    init(_ title: String) {
+        self.title = title
+    }
+
+    var body: some View {
+        Text(title)
+            .font(.title3.weight(.semibold))
+            .fontDesign(.serif)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+private struct IngredientLine: View {
+    let text: String
+
+    /// Lines like "For the sauce:" act as small subheadings.
+    private var isSubheading: Bool {
+        text.hasSuffix(":")
+    }
+
+    var body: some View {
+        if isSubheading {
+            Text(text)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .padding(.top, 6)
+        } else {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text("•")
+                    .foregroundStyle(.tint)
+                    .accessibilityHidden(true)
+                Text(text)
+            }
+        }
+    }
+}
+
+private struct StepRow: View {
+    let number: Int
+    let text: String
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text("\(number)")
+                .font(.headline)
+                .monospacedDigit()
+                .foregroundStyle(.tint)
+                .frame(minWidth: 20, alignment: .leading)
+                .accessibilityLabel("Step \(number)")
+            Text(text)
+                .lineSpacing(4)
+        }
+    }
+}
+
+private struct EmptyLine: View {
+    let text: String
+
+    init(_ text: String) {
+        self.text = text
+    }
+
+    var body: some View {
+        Text(text)
+            .foregroundStyle(.secondary)
+    }
+}

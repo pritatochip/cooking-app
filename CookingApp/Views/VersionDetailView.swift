@@ -16,31 +16,32 @@ struct VersionDetailView: View {
     }
 
     var body: some View {
-        List {
-            Section {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 28) {
                 VStack(alignment: .leading, spacing: 6) {
-                    HStack {
+                    HStack(spacing: 8) {
                         Text("Version \(version.versionNumber)")
-                            .font(.title2)
-                            .bold()
+                            .font(.title.bold())
+                            .fontDesign(.serif)
                         if isCurrent {
                             CurrentBadge()
                         }
                     }
 
-                    Text(version.createdAt, format: .dateTime.month().day().year())
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-
                     VersionSummaryText(version: version)
 
-                    Text(version.cookedText)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                    HStack(spacing: 6) {
+                        Text(version.createdAt, format: .dateTime.month().day().year())
+                        Text("·")
+                        Text(version.cookedText)
+                    }
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
                 }
 
                 if isCurrent {
                     Text("This is your current recipe.")
+                        .font(.subheadline)
                         .foregroundStyle(.secondary)
                 } else {
                     Button {
@@ -54,32 +55,16 @@ struct VersionDetailView: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
-                    .listRowInsets(EdgeInsets())
-                    .listRowBackground(Color.clear)
                 }
-            }
 
-            Section("Ingredients") {
-                textOrPlaceholder(version.ingredients, placeholder: "No ingredients.")
+                RecipeTextView(ingredients: version.ingredients, instructions: version.instructions)
             }
-
-            Section("Instructions") {
-                textOrPlaceholder(version.instructions, placeholder: "No instructions.")
-            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 16)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .navigationTitle("Version \(version.versionNumber)")
         .navigationBarTitleDisplayMode(.inline)
-    }
-
-    /// Shows the text, or a gray placeholder if the text is empty.
-    @ViewBuilder
-    private func textOrPlaceholder(_ text: String, placeholder: String) -> some View {
-        if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            Text(placeholder)
-                .foregroundStyle(.secondary)
-        } else {
-            Text(text)
-        }
     }
 }
 
@@ -89,13 +74,13 @@ struct VersionDetailView: View {
         configurations: ModelConfiguration(isStoredInMemoryOnly: true)
     )
     let context = container.mainContext
-    let recipe = Recipe(title: "Apple Pie", ingredients: "Apples\nSugar", instructions: "Bake 50 min")
+    let recipe = Recipe(title: "Apple Pie", ingredients: "Apples\nSugar", instructions: "Peel apples\nBake 50 min")
     context.insert(recipe)
     recipe.createFirstVersionIfNeeded(in: context)
     let first = recipe.currentVersion!
     recipe.createNewVersion(
         ingredients: "Apples\nLess sugar",
-        instructions: "Bake 48 min",
+        instructions: "Peel apples\nBake 48 min",
         changeSummary: "Reduced sugar",
         in: context
     )

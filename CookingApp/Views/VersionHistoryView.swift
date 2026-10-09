@@ -6,31 +6,48 @@
 import SwiftUI
 import SwiftData
 
-/// Lists every version of a recipe, newest first.
-struct VersionHistoryView: View {
+/// Every version of a recipe, newest first, for embedding in a scrolling page
+/// (the recipe's Versions tab). Tapping a version opens it.
+struct VersionHistoryList: View {
     let recipe: Recipe
 
     var body: some View {
-        List(recipe.versionsNewestFirst) { version in
-            NavigationLink {
-                VersionDetailView(recipe: recipe, version: version)
-            } label: {
-                VersionRow(version: version, isCurrent: version == recipe.currentVersion)
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(recipe.versionsNewestFirst) { version in
+                NavigationLink {
+                    VersionDetailView(recipe: recipe, version: version)
+                } label: {
+                    HStack {
+                        VersionRow(version: version, isCurrent: version == recipe.currentVersion)
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.tertiary)
+                    }
+                    .padding(.vertical, 14)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                Divider()
             }
+
+            Text("When you change a recipe's ingredients or instructions, the earlier version is kept here, along with the cooks that used it.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .padding(.top, 14)
         }
-        .navigationTitle("Version History")
-        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
-/// One row in the version history list.
-private struct VersionRow: View {
+/// One version in the history.
+struct VersionRow: View {
     let version: RecipeVersion
     let isCurrent: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack {
+            HStack(spacing: 8) {
                 Text("Version \(version.versionNumber)")
                     .font(.headline)
                 if isCurrent {
@@ -38,17 +55,16 @@ private struct VersionRow: View {
                 }
             }
 
-            Text(version.createdAt, format: .dateTime.month().day().year())
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-
             VersionSummaryText(version: version)
 
-            Text(version.cookedText)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
+            HStack(spacing: 6) {
+                Text(version.createdAt, format: .dateTime.month().day().year())
+                Text("·")
+                Text(version.cookedText)
+            }
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
         }
-        .padding(.vertical, 2)
     }
 }
 
@@ -85,7 +101,7 @@ extension RecipeVersion {
     var cookedText: String {
         switch cooks.count {
         case 0: "Not cooked yet"
-        case 1: "Cooked 1 time"
+        case 1: "Cooked once"
         default: "Cooked \(cooks.count) times"
         }
     }
@@ -107,7 +123,10 @@ extension RecipeVersion {
         in: context
     )
     return NavigationStack {
-        VersionHistoryView(recipe: recipe)
+        ScrollView {
+            VersionHistoryList(recipe: recipe)
+                .padding()
+        }
     }
     .modelContainer(container)
 }

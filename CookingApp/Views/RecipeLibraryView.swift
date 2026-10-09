@@ -6,27 +6,54 @@
 import SwiftUI
 import SwiftData
 
-/// The main screen: a list of every saved recipe, newest first.
+/// The Recipe Box: the user's personal cookbook, newest first, with search.
 struct RecipeLibraryView: View {
     @Query(sort: \Recipe.createdAt, order: .reverse) private var recipes: [Recipe]
     @State private var isShowingAddRecipe = false
+    @State private var searchText = ""
+
+    /// Recipes matching the search, by title, dish, source, or ingredient.
+    private var filteredRecipes: [Recipe] {
+        let query = searchText.trimmingCharacters(in: .whitespaces)
+        guard !query.isEmpty else { return recipes }
+        return recipes.filter { recipe in
+            [recipe.title, recipe.dish?.name, recipe.attributionText, recipe.displayIngredients]
+                .compactMap { $0 }
+                .contains { $0.localizedStandardContains(query) }
+        }
+    }
 
     var body: some View {
         NavigationStack {
             Group {
                 if recipes.isEmpty {
-                    ContentUnavailableView(
-                        "No recipes yet",
-                        systemImage: "book.closed",
-                        description: Text("Tap + to add your first recipe.")
-                    )
-                } else {
-                    List(recipes) { recipe in
-                        RecipeRow(recipe: recipe)
+                    ContentUnavailableView {
+                        Label("No recipes yet", systemImage: "book.closed")
+                    } description: {
+                        Text("Tap + to add your first recipe.")
+                    } actions: {
+                        Button("Add Recipe") {
+                            isShowingAddRecipe = true
+                        }
+                        .buttonStyle(.borderedProminent)
                     }
+                } else if filteredRecipes.isEmpty {
+                    ContentUnavailableView.search(text: searchText)
+                } else {
+                    List(filteredRecipes) { recipe in
+                        NavigationLink(value: recipe) {
+                            RecipeRow(recipe: recipe)
+                        }
+                        .listRowInsets(EdgeInsets(top: 10, leading: 20, bottom: 10, trailing: 20))
+                    }
+                    .listStyle(.plain)
                 }
             }
-            .navigationTitle("My Recipes")
+            .navigationTitle("Recipe Box")
+            .searchable(text: $searchText, prompt: "Search recipes or ingredients")
+            .navigationDestination(for: Recipe.self) { recipe in
+                RecipeDetailView(recipe: recipe)
+            }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Add Recipe", systemImage: "plus") {
@@ -35,29 +62,42 @@ struct RecipeLibraryView: View {
                 }
             }
             .sheet(isPresented: $isShowingAddRecipe) {
-                AddRecipeView()
+                RecipeFormView()
             }
         }
     }
 }
 
-/// A single row showing a recipe's title and how many times it's been cooked.
+/// One recipe in the Recipe Box: a picture, the title, and a few quiet details.
 private struct RecipeRow: View {
     let recipe: Recipe
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(recipe.title)
-                .font(.headline)
-            Text(cookedText)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-        }
-    }
+    /// Scales the thumbnail with the user's text size.
+    @ScaledMetric(relativeTo: .headline) private var thumbnailSize: CGFloat = 76
 
-    private var cookedText: String {
-        let count = recipe.cooks.count
-        return count == 1 ? "Cooked 1 time" : "Cooked \(count) times"
+    var body: some View {
+        HStack(spacing: 16) {
+            RecipeThumbnail(recipe: recipe)
+                .frame(width: thumbnailSize, height: thumbnailSize)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(recipe.title)
+                    .font(.headline)
+                    .fontDesign(.serif)
+                    .lineLimit(2)
+
+                SourceAttributionView(recipe: recipe, isLinked: false)
+                    .lineLimit(1)
+
+                let details = [recipe.cookedCountText, recipe.versionLabel].compactMap { $0 }
+                if !details.isEmpty {
+                    Text(details.joined(separator: " · "))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .padding(.vertical, 2)
     }
 }
 
@@ -66,8 +106,12 @@ private struct RecipeRow: View {
         for: Recipe.self, Cook.self,
         configurations: ModelConfiguration(isStoredInMemoryOnly: true)
     )
-    container.mainContext.insert(Recipe(title: "Spaghetti Carbonara"))
-    container.mainContext.insert(Recipe(title: "Chicken Tikka Masala"))
+    let context = container.mainContext
+    for title in ["Spaghetti Carbonara", "Chicken Tikka Masala", "Apple Cider Cookies"] {
+        let recipe = Recipe(title: title)
+        context.insert(recipe)
+        recipe.createSourceIfNeeded(in: context, importMethod: "manual")
+    }
     return RecipeLibraryView()
         .modelContainer(container)
 }
