@@ -151,7 +151,7 @@ private struct RecipePickerView: View {
                 ContentUnavailableView(
                     "No recipes yet",
                     systemImage: "book.closed",
-                    description: Text("Save recipes in the Recipe Box to use them here.")
+                    description: Text("Save recipes in the Recipes tab to use them here.")
                 )
             } else {
                 List(recipes) { recipe in

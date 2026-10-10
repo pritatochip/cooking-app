@@ -6,7 +6,7 @@
 import SwiftUI
 import SwiftData
 
-/// The Recipe Box: the user's personal cookbook, newest first, with search.
+/// Recipes: the user's personal cookbook, newest first, with search.
 struct RecipeLibraryView: View {
     @Query(sort: \Recipe.createdAt, order: .reverse) private var recipes: [Recipe]
     @State private var isShowingAddRecipe = false
@@ -47,11 +47,14 @@ struct RecipeLibraryView: View {
                             RecipeRow(recipe: recipe)
                         }
                         .listRowInsets(EdgeInsets(top: 10, leading: 20, bottom: 10, trailing: 20))
+                        // Let the screen background show behind rows (white in light mode, as before).
+                        .listRowBackground(Color.clear)
                     }
                     .listStyle(.plain)
                 }
             }
-            .navigationTitle("Recipe Box")
+            .appScreenBackground()
+            .navigationTitle("Recipes")
             .searchable(text: $searchText, prompt: "Search recipes or ingredients")
             .navigationDestination(for: Recipe.self) { recipe in
                 RecipeDetailView(recipe: recipe)
@@ -73,7 +76,7 @@ struct RecipeLibraryView: View {
     }
 }
 
-/// One recipe in the Recipe Box: a picture, the title, and a few quiet details.
+/// One recipe in the Recipes list: a picture, the title, and a few quiet details.
 private struct RecipeRow: View {
     let recipe: Recipe
 

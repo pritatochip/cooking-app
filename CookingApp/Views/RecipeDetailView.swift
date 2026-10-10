@@ -54,6 +54,7 @@ struct RecipeDetailView: View {
             .padding(.bottom, 32)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .appScreenBackground()
         .navigationTitle(recipe.title)
         .navigationBarTitleDisplayMode(.inline)
         // The page already shows the title large; avoid repeating it in the bar.

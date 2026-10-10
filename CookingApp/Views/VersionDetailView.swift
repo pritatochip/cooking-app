@@ -62,6 +62,7 @@ struct VersionDetailView: View {
             .padding(.vertical, 16)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .appScreenBackground()
         .navigationTitle("Version \(version.versionNumber)")
         .navigationBarTitleDisplayMode(.inline)
     }

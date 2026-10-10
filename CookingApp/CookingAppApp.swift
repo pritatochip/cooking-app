@@ -13,6 +13,9 @@ struct CookingAppApp: App {
     /// SwiftData storage for all of our models.
     let modelContainer: ModelContainer
 
+    /// The Light/Dark/System choice from Settings, saved in UserDefaults.
+    @AppStorage(AppAppearance.storageKey) private var appearance: AppAppearance = .system
+
     init() {
         do {
             modelContainer = try ModelContainer(
@@ -30,6 +33,9 @@ struct CookingAppApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
+                // Applied at the top so every screen and sheet follows it.
+                // `nil` (System) follows the iPhone's own setting.
+                .preferredColorScheme(appearance.colorScheme)
         }
         // Makes the storage available to every view through the environment.
         .modelContainer(modelContainer)

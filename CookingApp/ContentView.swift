@@ -8,14 +8,14 @@
 import SwiftUI
 import SwiftData
 
-/// The app's top level: a tab bar with Home and Recipe Box.
+/// The app's top level: a tab bar with Cooking Feed and Recipes.
 struct ContentView: View {
     var body: some View {
         TabView {
-            Tab("Home", systemImage: "house") {
+            Tab("Cooking Feed", systemImage: "flame") {
                 HomeView()
             }
-            Tab("Recipe Box", systemImage: "book") {
+            Tab("Recipes", systemImage: "book.closed") {
                 RecipeLibraryView()
             }
         }

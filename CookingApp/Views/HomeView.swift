@@ -12,6 +12,7 @@ struct HomeView: View {
 
     @State private var isShowingQuickLog = false
     @State private var cookBeingEdited: Cook?
+    @State private var isShowingSettings = false
 
     var body: some View {
         NavigationStack {
@@ -49,8 +50,14 @@ struct HomeView: View {
                     }
                 }
             }
-            .navigationTitle("Home")
+            .appScreenBackground()
+            .navigationTitle("Cooking Feed")
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Settings", systemImage: "gearshape") {
+                        isShowingSettings = true
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Log Food", systemImage: "plus") {
                         isShowingQuickLog = true
@@ -62,6 +69,9 @@ struct HomeView: View {
             }
             .sheet(item: $cookBeingEdited) { cook in
                 CookFormView(cook: cook)
+            }
+            .sheet(isPresented: $isShowingSettings) {
+                SettingsView()
             }
         }
     }
