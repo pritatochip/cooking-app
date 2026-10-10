@@ -1,0 +1,10 @@
+# Local Supabase project settings (see Config/Secrets.example.xcconfig)
+Config/Secrets.xcconfig
+
+# Xcode user-specific files
+xcuserdata/
+*.xcuserstate
+DerivedData/
+
+# macOS
+.DS_Store

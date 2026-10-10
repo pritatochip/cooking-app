@@ -1,0 +1,18 @@
+//
+//  App.xcconfig
+//  CookingApp
+//
+//  Build settings shared by the CookingApp target (Debug and Release).
+//  This file is safe to commit — it contains no project values.
+//
+//  Supabase values live in Secrets.xcconfig, next to this file. That file is
+//  git-ignored. Copy Secrets.example.xcconfig to Secrets.xcconfig and fill it in.
+//
+
+// Empty defaults, so the app still builds (with Supabase turned off) when
+// Secrets.xcconfig doesn't exist, e.g. on a fresh clone.
+SUPABASE_URL =
+SUPABASE_PUBLISHABLE_KEY =
+
+// The `?` makes this include optional: no error if the file is missing.
+#include? "Secrets.xcconfig"
