@@ -292,8 +292,9 @@ nonisolated enum RecipeTextParser {
                   !text.lowercased().contains("http"), !text.lowercased().hasPrefix("www."),
                   !isIngredientLike(line), text.firstMatch(of: numberedStep) == nil,
                   !isRecipeDetail(text) else { continue }
-            // A single all-lowercase word is usually a username ("bakername"), not a title.
-            if words.count == 1, text == text.lowercased() { continue }
+            // Lines starting in lowercase are usually chatter ("so I made this again lol")
+            // or a username ("bakername"), not a recipe name.
+            if text.first?.isLowercase == true { continue }
             // Long sentences are descriptions, not titles.
             if words.count > 6, text.hasSuffix(".") { continue }
             return text.trimmingCharacters(in: CharacterSet(charactersIn: ":-–— "))

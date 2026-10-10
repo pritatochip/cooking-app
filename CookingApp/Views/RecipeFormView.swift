@@ -6,12 +6,13 @@
 import SwiftUI
 import SwiftData
 
-/// A form for creating a new recipe or editing an existing one. Presented as a sheet.
+/// A form for editing an existing recipe. Presented as a sheet.
 ///
-/// - `RecipeFormView()` adds a new recipe.
-/// - `RecipeFormView(recipe: someRecipe)` edits that recipe in place.
+/// Changing ingredients or instructions saves a new version; changing only the
+/// title or source link does not. (New recipes are created through `AddRecipeView`
+/// and `ReviewRecipeView`, so every creation method shares one save path.)
 struct RecipeFormView: View {
-    /// The recipe being edited, or `nil` when adding a new one.
+    /// The recipe being edited.
     private let recipeToEdit: Recipe?
 
     @Environment(\.modelContext) private var modelContext
@@ -22,13 +23,17 @@ struct RecipeFormView: View {
     @State private var ingredients: String
     @State private var instructions: String
 
-    init(recipe: Recipe? = nil) {
+    // Shown when ingredients/instructions changed, before saving a new version.
+    @State private var isShowingVersionPrompt = false
+    @State private var changeSummary = ""
+
+    init(recipe: Recipe) {
         recipeToEdit = recipe
         // Start the fields with the recipe's current values when editing.
-        _title = State(initialValue: recipe?.title ?? "")
-        _sourceURL = State(initialValue: recipe?.sourceURL ?? "")
-        _ingredients = State(initialValue: recipe?.ingredients ?? "")
-        _instructions = State(initialValue: recipe?.instructions ?? "")
+        _title = State(initialValue: recipe.title)
+        _sourceURL = State(initialValue: recipe.displaySourceURL ?? "")
+        _ingredients = State(initialValue: recipe.displayIngredients)
+        _instructions = State(initialValue: recipe.displayInstructions)
     }
 
     /// The title with surrounding spaces removed, so "   " counts as empty.
@@ -57,7 +62,7 @@ struct RecipeFormView: View {
                         .frame(minHeight: 160)
                 }
             }
-            .navigationTitle(recipeToEdit == nil ? "New Recipe" : "Edit Recipe")
+            .navigationTitle("Edit Recipe")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -72,36 +77,77 @@ struct RecipeFormView: View {
                     .disabled(trimmedTitle.isEmpty)
                 }
             }
+            .alert(
+                "Save as Version \(recipeToEdit?.nextVersionNumber ?? 1)?",
+                isPresented: $isShowingVersionPrompt
+            ) {
+                TextField("What changed? (optional)", text: $changeSummary)
+                Button("Save") {
+                    if let recipeToEdit {
+                        saveEdits(to: recipeToEdit, createVersion: true)
+                    }
+                    dismiss()
+                }
+                Button("Keep Editing", role: .cancel) {}
+            } message: {
+                Text("Your earlier versions and cooking history will stay as they are.")
+            }
         }
     }
 
-    /// Updates the existing recipe, or inserts a new one, then closes the sheet.
+    /// The source URL with spaces removed, or `nil` if blank.
+    private var finalURL: String? {
+        let trimmed = sourceURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    /// Called when Save is tapped.
     private func save() {
-        let trimmedURL = sourceURL.trimmingCharacters(in: .whitespacesAndNewlines)
-        let finalURL = trimmedURL.isEmpty ? nil : trimmedURL
-
-        if let recipeToEdit {
-            // Editing: change the existing recipe's properties. SwiftData saves them.
-            recipeToEdit.title = trimmedTitle
-            recipeToEdit.sourceURL = finalURL
-            recipeToEdit.ingredients = ingredients
-            recipeToEdit.instructions = instructions
-        } else {
-            let recipe = Recipe(
-                title: trimmedTitle,
-                sourceURL: finalURL,
-                ingredients: ingredients,
-                instructions: instructions
-            )
-            modelContext.insert(recipe)
+        guard let recipeToEdit else {
+            dismiss()
+            return
         }
-        dismiss()
-    }
-}
 
-#Preview("Add") {
-    RecipeFormView()
-        .modelContainer(for: [Recipe.self, Cook.self], inMemory: true)
+        if recipeToEdit.contentDiffers(ingredients: ingredients, instructions: instructions) {
+            // The recipe itself changed: ask for an optional summary first.
+            changeSummary = ""
+            isShowingVersionPrompt = true
+        } else {
+            // Only the title/source changed: no new version needed.
+            saveEdits(to: recipeToEdit, createVersion: false)
+            dismiss()
+        }
+    }
+
+    /// Applies edits to an existing recipe.
+    ///
+    /// - Title and source are details *about* the recipe, so they're updated directly.
+    /// - Ingredients/instructions changes are saved as a new version, leaving
+    ///   every earlier version (and the cooks that used them) untouched.
+    private func saveEdits(to recipe: Recipe, createVersion: Bool) {
+        recipe.title = trimmedTitle
+
+        // Only touch the source if the link actually changed, so recorded
+        // provenance (creator, publication, original title) is preserved.
+        if finalURL != recipe.displaySourceURL {
+            recipe.sourceURL = finalURL  // legacy field, kept in sync
+            if let source = recipe.source {
+                source.applyURL(finalURL)
+            } else {
+                recipe.createSourceIfNeeded(in: modelContext, importMethod: ImportMethod.manual.rawValue)
+            }
+        }
+
+        if createVersion {
+            let summary = changeSummary.trimmingCharacters(in: .whitespacesAndNewlines)
+            recipe.createNewVersion(
+                ingredients: ingredients,
+                instructions: instructions,
+                changeSummary: summary.isEmpty ? nil : summary,
+                in: modelContext
+            )
+        }
+    }
 }
 
 #Preview("Edit") {

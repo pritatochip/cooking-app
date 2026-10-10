@@ -10,7 +10,8 @@ import SwiftData
 ///
 /// The raw string values are what get saved, so they must never be renamed.
 /// Plain lowercase strings also map easily onto a backend column later.
-enum RecipeSourceType: String, CaseIterable, Codable {
+/// (`nonisolated` so the importer can use it off the main thread.)
+nonisolated enum RecipeSourceType: String, CaseIterable, Codable, Hashable, Sendable {
     case original       // Created by the user
     case website
     case instagram
@@ -35,6 +36,22 @@ enum RecipeSourceType: String, CaseIterable, Codable {
         case .screenshot: "Screenshot"
         case .friend: "Friend"
         case .other: "Other"
+        }
+    }
+
+    /// The choices offered for "Where is this recipe from?", in display order.
+    /// (Photo and screenshot describe how a recipe was captured, not where it's
+    /// from, so they're recorded automatically rather than offered here.)
+    static let userChoices: [RecipeSourceType] = [
+        .original, .website, .instagram, .tiktok, .youtube, .cookbook, .friend, .other,
+    ]
+
+    /// The label for this choice in "Where is this recipe from?".
+    var choiceLabel: String {
+        switch self {
+        case .original: "My own recipe"
+        case .friend: "Family / Friend"
+        default: displayName
         }
     }
 }
@@ -100,21 +117,66 @@ final class RecipeSource {
         self.notes = notes
     }
 
-    /// A short, friendly line for the UI, e.g. "Original recipe" or "Source: example.com".
+    /// A short, quiet line for the UI, such as:
+    /// "Original recipe", "Adapted from sallysbakingaddiction.com",
+    /// "Imported from Instagram · @creator", or "From Grandma".
+    /// (Computed only — nothing extra is stored.)
     var attributionText: String {
-        if sourceType == .original {
-            return sourceType.displayName
+        switch sourceType {
+        case .original:
+            return "Original recipe"
+        case .website:
+            // e.g. "Adapted from Claire Saffitz · NYT Cooking", or just the site's domain
+            // when that's all we know. Only names that were actually recorded are shown.
+            let site = sourceName ?? platformName ?? originalURL.flatMap(Self.displayHost(for:))
+            let names = [creatorName, site].compactMap { $0 }
+            return names.isEmpty ? "Adapted from the web" : "Adapted from \(names.joined(separator: " · "))"
+        case .instagram, .tiktok, .youtube:
+            let platform = platformName ?? sourceType.displayName
+            if let handle = Self.handle(for: creatorName) {
+                return "Imported from \(platform) · \(handle)"
+            }
+            return "Imported from \(platform)"
+        case .cookbook:
+            // e.g. "From Dessert Person · Claire Saffitz"
+            let names = [sourceName, creatorName].compactMap { $0 }
+            return names.isEmpty ? "From a cookbook" : "From \(names.joined(separator: " · "))"
+        case .friend:
+            return "From \(creatorName ?? sourceName ?? "family or a friend")"
+        case .photo, .screenshot:
+            // The source wasn't specified; show any details the user added,
+            // otherwise just how the recipe was captured.
+            if let name = sourceName ?? creatorName {
+                return "From \(name)"
+            }
+            return sourceType == .photo ? "Saved from a photo" : "Saved from a screenshot"
+        case .other:
+            return sourceName ?? creatorName ?? platformName ?? "Saved recipe"
         }
-        let name = sourceName ?? creatorName ?? platformName ?? sourceType.displayName
-        return "Source: \(name)"
     }
 
-    /// Points this source at a web URL (or back to "original" if the URL is removed).
-    /// Used while the recipe form still has a single "Source URL" field.
+    /// Formats a creator name as a social handle: "sallyb" → "@sallyb".
+    /// Names with spaces ("Sally Baker") are shown as-is.
+    nonisolated static func handle(for creator: String?) -> String? {
+        guard let creator = creator?.trimmingCharacters(in: .whitespaces), !creator.isEmpty else {
+            return nil
+        }
+        if creator.hasPrefix("@") || creator.contains(" ") {
+            return creator
+        }
+        return "@\(creator)"
+    }
+
+    /// Points this source at a different web URL (or back to "original" if the URL is removed).
+    /// Used by Edit Recipe's single "Source URL" field. Call it only when the URL actually
+    /// changed, so recorded provenance (creator, publication) is never overwritten needlessly.
     func applyURL(_ url: String?) {
         if let url {
+            // A publication name from a different website no longer applies.
+            if let old = originalURL, Self.displayHost(for: old) != Self.displayHost(for: url) {
+                sourceName = nil
+            }
             originalURL = url
-            sourceName = Self.displayHost(for: url)
             if sourceType == .original {
                 sourceType = .website
             }
@@ -128,7 +190,7 @@ final class RecipeSource {
     }
 
     /// Returns a tidy domain for a URL, e.g. "https://www.example.com/a" → "example.com".
-    static func displayHost(for urlString: String) -> String? {
+    nonisolated static func displayHost(for urlString: String) -> String? {
         guard var host = URL(string: urlString)?.host() else { return nil }
         if host.hasPrefix("www.") {
             host.removeFirst(4)

@@ -9,11 +9,11 @@ import SwiftData
 /// How a recipe got into the app. Saved as `RecipeSource.importMethod`.
 /// The raw strings are persisted, so never rename them.
 nonisolated enum ImportMethod: String, Hashable, Sendable {
-    case manual                     // typed in by the user ("Create My Own")
-    case link                       // imported from a web link
-    case photo                      // future: photo of a recipe / cookbook page
-    case screenshot                 // future: screenshot
-    case pastedText = "pasted_text" // future: pasted recipe text
+    case manual         // typed in by the user ("Create My Own")
+    case link           // imported from a web link
+    case photoOCR       // text read from photos (e.g. a cookbook page or handwritten card)
+    case screenshotOCR  // text read from screenshots (e.g. an Instagram caption)
+    case pastedText     // pasted recipe text
 }
 
 /// A recipe *before* the user approves it. Not saved anywhere until the user taps Save.
@@ -45,11 +45,21 @@ nonisolated struct ImportDraft: Hashable, Sendable {
     var originalURL: String?
     var importMethod: ImportMethod = .manual
 
+    /// `false` when nobody has said where the recipe came from (e.g. a photo or
+    /// pasted text). Then `sourceType` holds a neutral fallback like `.photo`.
+    var isSourceSpecified = true
+
     // MARK: Import extras (not saved)
     /// A picture of the dish found at the source, if any.
     var imageURL: URL?
     /// Friendly notes about anything the import couldn't find.
     var warnings: [String] = []
+    /// Whether the import was guessed rather than clearly structured, so the user
+    /// should look it over. Shown as a simple message — never as a score.
+    var needsReview = false
+    /// The full text read from photos or pasted in, kept only during review so the
+    /// user can copy from it. It is not saved with the recipe.
+    var rawText: String?
 
     /// A blank draft for "Create My Own".
     static var manual: ImportDraft { ImportDraft() }
@@ -62,22 +72,70 @@ nonisolated struct ImportDraft: Hashable, Sendable {
 // MARK: - Source display
 
 extension ImportDraft {
-    /// The source type that will actually be saved. A "Create My Own" recipe stays
-    /// original unless the user adds details saying it came from somewhere else.
+    /// The source type that will be saved.
     var effectiveSourceType: RecipeSourceType {
-        guard sourceType == .original else { return sourceType }
-        if Self.clean(originalURL) != nil { return .website }
-        if Self.clean(sourceName) != nil || Self.clean(creatorName) != nil { return .other }
-        return .original
+        sourceType
+    }
+
+    /// The answer to "Where is this recipe from?", or `nil` for "Not sure".
+    var chosenSourceType: RecipeSourceType? {
+        get { isSourceSpecified ? sourceType : nil }
+        set {
+            if let newValue {
+                sourceType = newValue
+                isSourceSpecified = true
+            } else {
+                sourceType = unspecifiedSourceType
+                isSourceSpecified = false
+            }
+        }
+    }
+
+    /// What to record when the user doesn't say where a recipe came from:
+    /// just how it was captured, which is always true.
+    var unspecifiedSourceType: RecipeSourceType {
+        switch importMethod {
+        case .photoOCR: .photo
+        case .screenshotOCR: .screenshot
+        case .link: .website
+        case .manual, .pastedText: .other
+        }
     }
 
     /// The source's domain, e.g. "sallysbakingaddiction.com".
     var host: String? {
-        Self.clean(originalURL).flatMap(RecipeSource.displayHost(for:))
+        guard usesLink else { return nil }
+        return Self.clean(originalURL).flatMap(RecipeSource.displayHost(for:))
+    }
+
+    // Which source details make sense for the chosen kind of source.
+    // Details that don't apply (e.g. a link for a family recipe) aren't saved.
+
+    var usesCreator: Bool { chosenSourceType != .original }
+    var usesSourceName: Bool {
+        switch chosenSourceType {
+        case .original, .instagram, .tiktok, .youtube, .friend: false
+        default: true
+        }
+    }
+    var usesLink: Bool {
+        switch chosenSourceType {
+        case .original, .cookbook, .friend: false
+        default: true
+        }
+    }
+    var usesOriginalTitle: Bool { chosenSourceType != .original }
+
+    /// Whether any source detail (creator, publication, link) has been filled in.
+    private var hasSourceDetails: Bool {
+        Self.clean(sourceName) != nil || Self.clean(creatorName) != nil || host != nil
     }
 
     /// The main source line, e.g. "Sally's Baking Addiction" or "Instagram · @creator".
     var attributionHeadline: String {
+        if !isSourceSpecified && !hasSourceDetails {
+            return "Source not specified"
+        }
         switch effectiveSourceType {
         case .original:
             return "Original recipe"
@@ -87,12 +145,21 @@ extension ImportDraft {
                 .compactMap { $0 }
                 .joined(separator: " · ")
         default:
-            return Self.clean(sourceName) ?? Self.clean(creatorName) ?? host ?? effectiveSourceType.displayName
+            let name = usesSourceName ? Self.clean(sourceName) : nil
+            return name ?? Self.clean(creatorName) ?? host ?? effectiveSourceType.choiceLabel
         }
     }
 
     /// A secondary source line, e.g. "By Claire Saffitz · cooking.nytimes.com".
     var attributionDetail: String? {
+        if !isSourceSpecified && !hasSourceDetails {
+            switch importMethod {
+            case .photoOCR: return "Read from your photos"
+            case .screenshotOCR: return "Read from your screenshots"
+            case .pastedText: return "Pasted text"
+            case .manual, .link: return nil
+            }
+        }
         switch effectiveSourceType {
         case .original:
             return "Created by you"
@@ -132,7 +199,7 @@ extension ImportDraft {
     @discardableResult
     func saveAsNewRecipe(in context: ModelContext) -> Recipe {
         let title = Self.clean(self.title) ?? "Untitled Recipe"
-        let url = Self.clean(originalURL)
+        let url = usesLink ? Self.clean(originalURL) : nil
         let ingredients = self.ingredients.trimmingCharacters(in: .whitespacesAndNewlines)
         let instructions = self.instructions.trimmingCharacters(in: .whitespacesAndNewlines)
 
@@ -148,12 +215,14 @@ extension ImportDraft {
         recipe.createFirstVersionIfNeeded(in: context)
 
         // Provenance is stored field by field, never squashed into one string.
+        // Only details that apply to the chosen kind of source are kept
+        // ("My own recipe" keeps none).
         let source = RecipeSource(
             sourceType: effectiveSourceType,
-            platformName: Self.clean(platformName),
-            creatorName: Self.clean(creatorName),
-            sourceName: Self.clean(sourceName),
-            originalTitle: Self.clean(originalTitle),
+            platformName: effectiveSourceType == .original ? nil : Self.clean(platformName),
+            creatorName: usesCreator ? Self.clean(creatorName) : nil,
+            sourceName: usesSourceName ? Self.clean(sourceName) : nil,
+            originalTitle: usesOriginalTitle ? Self.clean(originalTitle) : nil,
             originalURL: url,
             importedAt: .now,
             importMethod: importMethod.rawValue

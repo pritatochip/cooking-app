@@ -49,6 +49,16 @@ final class RecipeVersion {
     /// This is the reverse side of `Recipe.currentVersion`.
     var currentVersionOf: Recipe?
 
+    /// Whether this version already has exactly this ingredients/instructions text.
+    /// Leading/trailing whitespace is ignored so a stray newline doesn't count as a change.
+    func hasSameContent(ingredients: String, instructions: String) -> Bool {
+        func clean(_ text: String) -> String {
+            text.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return clean(ingredients) == clean(self.ingredients)
+            && clean(instructions) == clean(self.instructions)
+    }
+
     init(
         id: UUID = UUID(),
         versionNumber: Int,

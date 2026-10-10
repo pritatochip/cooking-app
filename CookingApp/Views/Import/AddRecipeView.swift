@@ -17,6 +17,8 @@ struct AddRecipeView: View {
 
     private enum Route: Hashable {
         case importFromLink
+        case importFromPhotos
+        case pasteText
         case review(ImportDraft)
     }
 
@@ -38,21 +40,20 @@ struct AddRecipeView: View {
                             systemImage: "link"
                         )
                     }
-                }
-
-                Section("Coming Next") {
-                    AddOptionRow(
-                        title: "Import from Photo or Screenshot",
-                        subtitle: "Snap a cookbook page or a saved screenshot.",
-                        systemImage: "camera",
-                        isComingNext: true
-                    )
-                    AddOptionRow(
-                        title: "Paste Recipe Text",
-                        subtitle: "Paste a recipe copied from anywhere.",
-                        systemImage: "doc.on.clipboard",
-                        isComingNext: true
-                    )
+                    NavigationLink(value: Route.importFromPhotos) {
+                        AddOptionRow(
+                            title: "Import from Photo or Screenshot",
+                            subtitle: "Cookbook pages, recipe cards, or screenshots — one or several.",
+                            systemImage: "camera"
+                        )
+                    }
+                    NavigationLink(value: Route.pasteText) {
+                        AddOptionRow(
+                            title: "Paste Recipe Text",
+                            subtitle: "Paste a recipe copied from anywhere.",
+                            systemImage: "doc.on.clipboard"
+                        )
+                    }
                 }
             }
             .navigationTitle("Add Recipe")
@@ -68,6 +69,14 @@ struct AddRecipeView: View {
                 switch route {
                 case .importFromLink:
                     ImportFromLinkView { draft in
+                        path.append(.review(draft))
+                    }
+                case .importFromPhotos:
+                    ImportFromPhotosView { draft in
+                        path.append(.review(draft))
+                    }
+                case .pasteText:
+                    PasteRecipeTextView { draft in
                         path.append(.review(draft))
                     }
                 case .review(let draft):
@@ -86,33 +95,21 @@ private struct AddOptionRow: View {
     let title: String
     let subtitle: String
     let systemImage: String
-    var isComingNext = false
 
     var body: some View {
         HStack(spacing: 14) {
             Image(systemName: systemImage)
                 .font(.title3)
-                .foregroundStyle(isComingNext ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.tint))
+                .foregroundStyle(.tint)
                 .frame(width: 32)
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.body.weight(.medium))
-                    .foregroundStyle(isComingNext ? .secondary : .primary)
+                    .font(.body)
                 Text(subtitle)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-            }
-
-            if isComingNext {
-                Spacer()
-                Text("Coming next")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(.fill.tertiary, in: Capsule())
             }
         }
         .padding(.vertical, 4)

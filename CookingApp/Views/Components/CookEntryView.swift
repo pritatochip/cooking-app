@@ -27,8 +27,7 @@ struct CookEntryView: View {
         VStack(alignment: .leading, spacing: 10) {
             if showsDishName {
                 Text(cook.displayName)
-                    .font(.title3.weight(.semibold))
-                    .fontDesign(.serif)
+                    .font(.appTitle3)
             }
 
             if let photoFilename = cook.photoFilename {
@@ -41,6 +40,7 @@ struct CookEntryView: View {
 
             if let note = cook.note {
                 Text(note)
+                    .font(.appBody)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
@@ -51,7 +51,7 @@ struct CookEntryView: View {
                     Text(versionText)
                 }
             }
-            .font(.footnote)
+            .font(.appSubheadline)
             .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -66,13 +66,12 @@ struct RatingLabel: View {
     var body: some View {
         Label {
             Text(rating, format: .number.precision(.fractionLength(0...1)))
-                .fontWeight(.semibold)
                 .monospacedDigit()
         } icon: {
             Image(systemName: "star.fill")
                 .foregroundStyle(.orange)
         }
-        .font(.subheadline)
+        .font(.appRating)
         .accessibilityLabel("Rated \(rating.formatted(.number.precision(.fractionLength(0...1)))) out of 10")
     }
 }

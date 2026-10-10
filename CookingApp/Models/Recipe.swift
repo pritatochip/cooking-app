@@ -41,6 +41,9 @@ final class Recipe {
     @Relationship(deleteRule: .cascade, inverse: \RecipeSource.recipe)
     var source: RecipeSource?
 
+    /// The general food this recipe makes. Several recipes can share one dish.
+    var dish: Dish?
+
     init(
         id: UUID = UUID(),
         title: String,
@@ -72,6 +75,106 @@ extension Recipe {
     /// The source URL to show: from the source, or the legacy field as a fallback.
     var displaySourceURL: String? {
         source?.originalURL ?? sourceURL
+    }
+
+    /// Every version, newest first.
+    var versionsNewestFirst: [RecipeVersion] {
+        versions.sorted {
+            ($0.createdAt, $0.versionNumber) > ($1.createdAt, $1.versionNumber)
+        }
+    }
+
+    /// Whether the given ingredients/instructions differ from what the recipe currently shows.
+    /// Leading/trailing whitespace is ignored so a stray newline doesn't create a version.
+    func contentDiffers(ingredients: String, instructions: String) -> Bool {
+        func clean(_ text: String) -> String {
+            text.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return clean(ingredients) != clean(displayIngredients)
+            || clean(instructions) != clean(displayInstructions)
+    }
+
+    /// The number the next new version will get.
+    /// Based on the highest existing number (not the current version's number),
+    /// so switching back to an old version never causes a duplicate number.
+    var nextVersionNumber: Int {
+        (versions.map(\.versionNumber).max() ?? 0) + 1
+    }
+
+    /// Saves new content as a brand-new version, adapted from the current version,
+    /// and makes it current. Earlier versions are never modified.
+    @discardableResult
+    func createNewVersion(
+        ingredients: String,
+        instructions: String,
+        changeSummary: String?,
+        in context: ModelContext
+    ) -> RecipeVersion {
+        createNewVersion(
+            basedOn: currentVersion,
+            ingredients: ingredients,
+            instructions: instructions,
+            changeSummary: changeSummary,
+            in: context
+        )
+    }
+
+    /// Saves new content as a brand-new version adapted from a specific version
+    /// (which may not be the current one), and makes it current.
+    /// Earlier versions are never modified.
+    @discardableResult
+    func createNewVersion(
+        basedOn parent: RecipeVersion?,
+        ingredients: String,
+        instructions: String,
+        changeSummary: String?,
+        in context: ModelContext
+    ) -> RecipeVersion {
+        let version = RecipeVersion(
+            versionNumber: nextVersionNumber,
+            ingredients: ingredients,
+            instructions: instructions,
+            changeSummary: changeSummary
+        )
+        context.insert(version)
+        version.recipe = self
+        version.parentVersion = parent
+        makeCurrent(version)
+        return version
+    }
+
+    /// Makes an existing version the active recipe. No versions are deleted or renumbered.
+    func makeCurrent(_ version: RecipeVersion) {
+        currentVersion = version
+        // Keep the legacy fields mirroring the current version as a safety fallback.
+        ingredients = version.ingredients
+        instructions = version.instructions
+    }
+
+    /// If this recipe has no dish yet, creates one named after the recipe.
+    /// Also gives any of its cooks without a dish this recipe's dish.
+    ///
+    /// Always creates a *new* dish rather than matching by name, so separate
+    /// existing recipes are never merged automatically.
+    /// Safe to call repeatedly. Returns `true` if anything changed.
+    @discardableResult
+    func createDishIfNeeded(in context: ModelContext) -> Bool {
+        var changed = false
+        let recipeDish: Dish
+        if let dish {
+            recipeDish = dish
+        } else {
+            recipeDish = Dish(name: Dish.cleanedName(title), createdAt: createdAt)
+            context.insert(recipeDish)
+            dish = recipeDish
+            changed = true
+        }
+
+        for cook in cooks where cook.dish == nil {
+            cook.dish = recipeDish
+            changed = true
+        }
+        return changed
     }
 
     /// If this recipe has no versions yet, creates Version 1 from the legacy

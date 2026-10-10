@@ -102,11 +102,11 @@ struct SourceAttributionView: View {
                             .imageScale(.small)
                     }
                 }
-                .font(.subheadline)
+                .font(.appSubheadline)
                 .foregroundStyle(.secondary)
             } else {
                 Text(text)
-                    .font(.subheadline)
+                    .font(.appSubheadline)
                     .foregroundStyle(.secondary)
             }
         }
@@ -153,6 +153,7 @@ struct RecipeTextView: View {
                 }
             }
         }
+        .font(.appBody)  // ingredients and steps; headings override this
         .textSelection(.enabled)
     }
 
@@ -182,7 +183,7 @@ struct RecipeTextView: View {
     }
 }
 
-/// A section title like "Ingredients", in a warm serif style.
+/// A section title like "Ingredients".
 struct SectionHeading: View {
     let title: String
 
@@ -192,8 +193,7 @@ struct SectionHeading: View {
 
     var body: some View {
         Text(title)
-            .font(.title3.weight(.semibold))
-            .fontDesign(.serif)
+            .font(.appHeading)
             .accessibilityAddTraits(.isHeader)
     }
 }
@@ -209,7 +209,7 @@ private struct IngredientLine: View {
     var body: some View {
         if isSubheading {
             Text(text)
-                .font(.subheadline.weight(.semibold))
+                .font(.appLabel)
                 .foregroundStyle(.secondary)
                 .padding(.top, 6)
         } else {
@@ -230,7 +230,7 @@ private struct StepRow: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text("\(number)")
-                .font(.headline)
+                .font(.appBodyEmphasis)
                 .monospacedDigit()
                 .foregroundStyle(.tint)
                 .frame(minWidth: 20, alignment: .leading)

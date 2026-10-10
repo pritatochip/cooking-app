@@ -13,10 +13,10 @@ import UIKit
 /// database stays small and fast. A `Cook` only stores the photo's filename.
 enum PhotoStorage {
     /// Photos are shrunk so their longest side is at most this many pixels.
-    static let maxPixelSize = 1600
+    nonisolated static let maxPixelSize = 1600
 
     /// JPEG quality from 0 (smallest) to 1 (best).
-    static let jpegQuality = 0.8
+    nonisolated static let jpegQuality = 0.8
 
     /// The folder where all cook photos live:
     /// `Application Support/CookPhotos`

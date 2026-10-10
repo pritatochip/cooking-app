@@ -243,16 +243,16 @@ nonisolated enum RecipeLinkImporter {
     /// Instruction steps from any of the common shapes: a string, a list of strings,
     /// HowToStep objects, or HowToSection objects containing steps.
     static func instructionSteps(_ value: Any?, nodesByID: [String: [String: Any]], depth: Int) -> [String] {
-        guard let value, depth < 6 else { return [] }
-        let value = resolved(value, nodesByID: nodesByID)
+        guard let rawValue = value, depth < 6 else { return [] }
+        let node = resolved(rawValue, nodesByID: nodesByID)
 
-        if let string = value as? String {
+        if let string = node as? String {
             return multilineText(string)
         }
-        if let array = value as? [Any] {
+        if let array = node as? [Any] {
             return array.flatMap { instructionSteps($0, nodesByID: nodesByID, depth: depth + 1) }
         }
-        if let object = value as? [String: Any] {
+        if let object = node as? [String: Any] {
             // A section (or list) of steps.
             if let items = object["itemListElement"] {
                 return instructionSteps(items, nodesByID: nodesByID, depth: depth + 1)
@@ -271,16 +271,16 @@ nonisolated enum RecipeLinkImporter {
     /// Names from an author/publisher value: a string, a Person/Organization object,
     /// a reference, or a list of those. Joined with ", ". `nil` if no name is given.
     static func names(_ value: Any?, nodesByID: [String: [String: Any]], depth: Int) -> String? {
-        guard let value, depth < 4 else { return nil }
-        let value = resolved(value, nodesByID: nodesByID)
+        guard let rawValue = value, depth < 4 else { return nil }
+        let node = resolved(rawValue, nodesByID: nodesByID)
 
-        if let string = value as? String {
+        if let string = node as? String {
             return plainText(string)
         }
-        if let object = value as? [String: Any] {
+        if let object = node as? [String: Any] {
             return plainText(object["name"])
         }
-        if let array = value as? [Any] {
+        if let array = node as? [Any] {
             var seen: [String] = []
             for item in array {
                 if let name = names(item, nodesByID: nodesByID, depth: depth + 1), !seen.contains(name) {
@@ -294,16 +294,16 @@ nonisolated enum RecipeLinkImporter {
 
     /// The first image URL from a string, ImageObject, reference, or list.
     static func imageURL(_ value: Any?, nodesByID: [String: [String: Any]], depth: Int) -> URL? {
-        guard let value, depth < 4 else { return nil }
-        let value = resolved(value, nodesByID: nodesByID)
+        guard let rawValue = value, depth < 4 else { return nil }
+        let node = resolved(rawValue, nodesByID: nodesByID)
 
-        if let string = value as? String {
+        if let string = node as? String {
             return webURL(from: string)
         }
-        if let object = value as? [String: Any] {
+        if let object = node as? [String: Any] {
             return webURL(from: (object["url"] ?? object["contentUrl"]) as? String)
         }
-        if let array = value as? [Any] {
+        if let array = node as? [Any] {
             return array.lazy.compactMap { imageURL($0, nodesByID: nodesByID, depth: depth + 1) }.first
         }
         return nil

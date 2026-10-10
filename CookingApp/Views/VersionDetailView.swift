@@ -21,8 +21,7 @@ struct VersionDetailView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 8) {
                         Text("Version \(version.versionNumber)")
-                            .font(.title.bold())
-                            .fontDesign(.serif)
+                            .font(.appTitle2)
                         if isCurrent {
                             CurrentBadge()
                         }
@@ -35,13 +34,13 @@ struct VersionDetailView: View {
                         Text("·")
                         Text(version.cookedText)
                     }
-                    .font(.subheadline)
+                    .font(.appSubheadline)
                     .foregroundStyle(.secondary)
                 }
 
                 if isCurrent {
                     Text("This is your current recipe.")
-                        .font(.subheadline)
+                        .font(.appSubheadline)
                         .foregroundStyle(.secondary)
                 } else {
                     Button {

@@ -56,6 +56,9 @@ struct RecipeDetailView: View {
         }
         .navigationTitle(recipe.title)
         .navigationBarTitleDisplayMode(.inline)
+        // The page already shows the title large; avoid repeating it in the bar.
+        // (The title is still used for the back button and accessibility.)
+        .toolbar(removing: .title)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Edit") {
@@ -103,8 +106,7 @@ struct RecipeDetailView: View {
 
             VStack(alignment: .leading, spacing: 6) {
                 Text(recipe.title)
-                    .font(.largeTitle.bold())
-                    .fontDesign(.serif)
+                    .font(.appLargeTitle)
                     .accessibilityAddTraits(.isHeader)
 
                 SourceAttributionView(recipe: recipe)
@@ -112,7 +114,7 @@ struct RecipeDetailView: View {
                 let details = [recipe.cookedCountText, recipe.versionLabel].compactMap { $0 }
                 if !details.isEmpty {
                     Text(details.joined(separator: " · "))
-                        .font(.footnote)
+                        .font(.appSubheadline)
                         .foregroundStyle(.secondary)
                 }
             }
@@ -139,8 +141,9 @@ struct RecipeDetailView: View {
             VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("You haven't cooked this yet.")
-                        .font(.headline)
+                        .font(.appHeading)
                     Text("Each time you make it, it'll show up here with your photo, rating, and note.")
+                        .font(.appBody)
                         .foregroundStyle(.secondary)
                 }
                 madeThisButton

@@ -81,9 +81,9 @@ struct ImportFromPhotosView: View {
                 } header: {
                     Text("Reading Order")
                 } footer: {
-                    if images.count > 1 {
-                        Text("Drag to reorder. Images are read from top to bottom.")
-                    }
+                    Text(images.count > 1
+                         ? "Images are read from top to bottom. Tap Edit to reorder, or swipe to remove one."
+                         : "Swipe to remove an image.")
                 }
             }
 
@@ -108,10 +108,14 @@ struct ImportFromPhotosView: View {
                 .disabled(images.isEmpty || isReading || isLoadingImages)
             }
         }
-        // Always show reorder handles and delete controls for the image list.
-        .environment(\.editMode, .constant(images.count > 0 && !isReading ? .active : .inactive))
         .navigationTitle("Import from Photos")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            // Edit shows drag handles for reordering; swiping a row removes it.
+            if images.count > 1 && !isReading {
+                EditButton()
+            }
+        }
         .onChange(of: pickerItems) {
             addPickedImages()
         }

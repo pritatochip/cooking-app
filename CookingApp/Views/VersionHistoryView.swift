@@ -33,7 +33,7 @@ struct VersionHistoryList: View {
             }
 
             Text("When you change a recipe's ingredients or instructions, the earlier version is kept here, along with the cooks that used it.")
-                .font(.footnote)
+                .font(.appFootnote)
                 .foregroundStyle(.secondary)
                 .padding(.top, 14)
         }
@@ -49,7 +49,7 @@ struct VersionRow: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
                 Text("Version \(version.versionNumber)")
-                    .font(.headline)
+                    .font(.appHeading)
                 if isCurrent {
                     CurrentBadge()
                 }
@@ -62,7 +62,7 @@ struct VersionRow: View {
                 Text("·")
                 Text(version.cookedText)
             }
-            .font(.subheadline)
+            .font(.appSubheadline)
             .foregroundStyle(.secondary)
         }
     }
@@ -72,7 +72,7 @@ struct VersionRow: View {
 struct CurrentBadge: View {
     var body: some View {
         Text("Current")
-            .font(.caption.weight(.semibold))
+            .font(.appCaption)
             .padding(.horizontal, 8)
             .padding(.vertical, 2)
             .background(.tint.opacity(0.15), in: Capsule())
@@ -87,10 +87,10 @@ struct VersionSummaryText: View {
     var body: some View {
         if let summary = version.changeSummary {
             Text("“\(summary)”")
-                .italic()
+                .font(.appBody)
         } else if version.parentVersion == nil {
             Text("Original")
-                .font(.subheadline)
+                .font(.appSubheadline)
                 .foregroundStyle(.secondary)
         }
     }

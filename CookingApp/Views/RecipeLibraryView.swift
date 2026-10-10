@@ -11,6 +11,8 @@ struct RecipeLibraryView: View {
     @Query(sort: \Recipe.createdAt, order: .reverse) private var recipes: [Recipe]
     @State private var isShowingAddRecipe = false
     @State private var searchText = ""
+    /// The navigation stack, so a newly added recipe can be opened right away.
+    @State private var path: [Recipe] = []
 
     /// Recipes matching the search, by title, dish, source, or ingredient.
     private var filteredRecipes: [Recipe] {
@@ -24,7 +26,7 @@ struct RecipeLibraryView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             Group {
                 if recipes.isEmpty {
                     ContentUnavailableView {
@@ -62,7 +64,10 @@ struct RecipeLibraryView: View {
                 }
             }
             .sheet(isPresented: $isShowingAddRecipe) {
-                RecipeFormView()
+                AddRecipeView { recipe in
+                    // Open the recipe that was just added.
+                    path = [recipe]
+                }
             }
         }
     }
@@ -82,8 +87,7 @@ private struct RecipeRow: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(recipe.title)
-                    .font(.headline)
-                    .fontDesign(.serif)
+                    .font(.appTitle3)
                     .lineLimit(2)
 
                 SourceAttributionView(recipe: recipe, isLinked: false)
@@ -92,7 +96,7 @@ private struct RecipeRow: View {
                 let details = [recipe.cookedCountText, recipe.versionLabel].compactMap { $0 }
                 if !details.isEmpty {
                     Text(details.joined(separator: " · "))
-                        .font(.footnote)
+                        .font(.appSubheadline)
                         .foregroundStyle(.secondary)
                 }
             }
