@@ -111,7 +111,7 @@ struct CookFormView: View {
                 }
 
                 Section {
-                    DatePicker("Date", selection: $date, displayedComponents: .date)
+                    DatePicker("Date", selection: $date, displayedComponents: [.date, .hourAndMinute])
                 }
 
                 if let cookToEdit {

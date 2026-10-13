@@ -78,9 +78,15 @@ final class Cook {
 }
 
 extension Cook {
-    /// The name to show for this cook: the dish, falling back to the recipe title.
+    /// The name to show for this cook.
+    ///
+    /// - Linked to a recipe: the recipe's *current* title, read live, so renaming a
+    ///   recipe updates every cook of it. (The recipe's Dish name was copied from the
+    ///   title when the recipe was created and doesn't follow renames, so it isn't
+    ///   used here.)
+    /// - Otherwise (a casual log): the dish name.
     var displayName: String {
-        dish?.name ?? recipe?.title ?? "Untitled"
+        recipe?.title ?? dish?.name ?? "Untitled"
     }
 
     /// e.g. "8/10" or "9.5/10", or `nil` if unrated.

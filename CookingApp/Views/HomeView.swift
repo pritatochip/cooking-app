@@ -35,18 +35,20 @@ struct HomeView: View {
                                 Button {
                                     cookBeingEdited = cook
                                 } label: {
-                                    CookEntryView(cook: cook)
-                                        .padding(.vertical, 20)
+                                    // The entry sets its own side padding so photos can
+                                    // run nearly the full width of the screen.
+                                    CookEntryView(cook: cook, style: .feed)
+                                        .padding(.vertical, 22)
                                         .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
 
                                 if cook != cooks.last {
                                     Divider()
+                                        .padding(.horizontal, 20)
                                 }
                             }
                         }
-                        .padding(.horizontal, 20)
                     }
                 }
             }

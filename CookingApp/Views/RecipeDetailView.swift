@@ -155,7 +155,7 @@ struct RecipeDetailView: View {
                     Button {
                         cookBeingEdited = cook
                     } label: {
-                        CookEntryView(cook: cook, showsDishName: false)
+                        CookEntryView(cook: cook, style: .history)
                             .padding(.vertical, 18)
                             .contentShape(Rectangle())
                     }

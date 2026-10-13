@@ -5,15 +5,27 @@
 
 import SwiftUI
 
-/// One cook, shown as a relaxed feed entry: photo, rating, note, and when.
+/// One cook, shown as a post: a header (name and when), the photo, then the
+/// rating and note.
 ///
-/// Used both on Home (with the dish name) and in a recipe's History (without it,
-/// since the recipe page already says what it is). Casual cooks look just as
-/// complete as recipe cooks — recipe details only appear when they exist.
+/// Used in the Cooking Feed (`.feed`: with the name and a large photo) and in a
+/// recipe's History (`.history`: no name, since the recipe page already says
+/// what it is). Casual cooks look just as complete as recipe cooks — recipe
+/// details only appear when they exist.
 struct CookEntryView: View {
+    enum Style {
+        /// Cooking Feed: name, large edge-to-edge-ish photo, generous spacing.
+        case feed
+        /// A recipe's History: no name, standard-width photo.
+        case history
+    }
+
     let cook: Cook
-    /// Show the dish name as the entry's title (Home), or leave it out (recipe History).
-    var showsDishName = true
+    var style: Style = .feed
+
+    /// Side padding for text in the feed (the photo uses less, so it's nearly full width).
+    private var textInset: CGFloat { style == .feed ? 20 : 0 }
+    private var photoInset: CGFloat { style == .feed ? 10 : 0 }
 
     /// Only mention the version when the recipe has more than one.
     private var versionText: String? {
@@ -24,35 +36,48 @@ struct CookEntryView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if showsDishName {
-                Text(cook.displayName)
-                    .font(.appTitle3)
+        VStack(alignment: .leading, spacing: 12) {
+            // Header: what and when.
+            VStack(alignment: .leading, spacing: 2) {
+                if style == .feed {
+                    Text(cook.displayName)
+                        .font(.appTitle3)
+                }
+                HStack(spacing: 6) {
+                    Text(cook.date.feedTimestamp)
+                    if let versionText {
+                        Text("·")
+                        Text(versionText)
+                    }
+                }
+                .font(.appSubheadline)
+                .foregroundStyle(.secondary)
             }
+            .padding(.horizontal, textInset)
 
             if let photoFilename = cook.photoFilename {
-                CookPhotoView(filename: photoFilename, cornerRadius: 16)
+                CookPhotoView(
+                    filename: photoFilename,
+                    // A tall 4:5 frame makes food the focus of a feed post.
+                    aspectRatio: style == .feed ? 4 / 5 : 4 / 3,
+                    cornerRadius: style == .feed ? 20 : 16
+                )
+                .padding(.horizontal, photoInset)
             }
 
-            if let rating = cook.rating {
-                RatingLabel(rating: rating)
-            }
-
-            if let note = cook.note {
-                Text(note)
-                    .font(.appBody)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            HStack(spacing: 6) {
-                Text(cook.date.friendlyDayText)
-                if let versionText {
-                    Text("·")
-                    Text(versionText)
+            if cook.rating != nil || cook.note != nil {
+                VStack(alignment: .leading, spacing: 8) {
+                    if let rating = cook.rating {
+                        RatingLabel(rating: rating)
+                    }
+                    if let note = cook.note {
+                        Text(note)
+                            .font(.appBody)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
+                .padding(.horizontal, textInset)
             }
-            .font(.appSubheadline)
-            .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
@@ -77,11 +102,29 @@ struct RatingLabel: View {
 }
 
 extension Date {
-    /// "Today", "Yesterday", or a date like "Oct 9, 2026".
-    var friendlyDayText: String {
+    /// Whether this date has a real time of day. Dates saved as exactly midnight
+    /// are treated as "date only", so no misleading "12:00 AM" is shown.
+    var hasTimeOfDay: Bool {
+        let parts = Calendar.current.dateComponents([.hour, .minute, .second], from: self)
+        return parts.hour != 0 || parts.minute != 0 || parts.second != 0
+    }
+
+    /// For feeds and lists: "Today · 7:42 PM", "Yesterday · 6:15 PM",
+    /// "Oct 8 · 8:03 PM", or "Oct 8, 2025 · 8:03 PM" for earlier years.
+    /// Date-only values show just the day, e.g. "Oct 8".
+    var feedTimestamp: String {
         let calendar = Calendar.current
-        if calendar.isDateInToday(self) { return "Today" }
-        if calendar.isDateInYesterday(self) { return "Yesterday" }
-        return formatted(.dateTime.month().day().year())
+        let day: String
+        if calendar.isDateInToday(self) {
+            day = "Today"
+        } else if calendar.isDateInYesterday(self) {
+            day = "Yesterday"
+        } else if calendar.isDate(self, equalTo: .now, toGranularity: .year) {
+            day = formatted(.dateTime.month(.abbreviated).day())
+        } else {
+            day = formatted(.dateTime.month(.abbreviated).day().year())
+        }
+        guard hasTimeOfDay else { return day }
+        return "\(day) · \(formatted(date: .omitted, time: .shortened))"
     }
 }
