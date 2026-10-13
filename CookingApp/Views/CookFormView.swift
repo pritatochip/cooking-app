@@ -6,16 +6,14 @@
 import SwiftUI
 import SwiftData
 
-/// A form for logging a recipe cook, or viewing/editing/deleting any existing cook.
-/// Presented as a sheet.
+/// Viewing, editing, or deleting an existing cook. Presented as a sheet.
 ///
-/// - `CookFormView(recipe: someRecipe)` logs a new cook of that recipe ("I Made This").
-/// - `CookFormView(cook: someCook)` edits that cook. Casual cooks (no recipe) can
-///   change their dish name; recipe cooks offer "Update Recipe".
+/// New cooks are posted with `AddToFeedView`. Here, casual cooks (no recipe) can
+/// change their dish name, and recipe cooks offer "Update Recipe".
 struct CookFormView: View {
     /// The recipe this cook follows, or `nil` for a casual cook.
     private let recipe: Recipe?
-    /// The cook being edited, or `nil` when adding a new one.
+    /// The cook being edited.
     private let cookToEdit: Cook?
 
     @Environment(\.modelContext) private var modelContext
@@ -23,9 +21,10 @@ struct CookFormView: View {
 
     @State private var dishName: String
     @State private var date: Date
-    @State private var isRated: Bool
-    @State private var rating: Int
+    /// `nil` means not rated.
+    @State private var rating: Double?
     @State private var note: String
+    @State private var kind: CookKind?
 
     // Photo state
     /// A newly picked photo as a resized, compressed JPEG. Written to disk only on Save.
@@ -37,26 +36,15 @@ struct CookFormView: View {
     @State private var isShowingDeleteConfirmation = false
     @State private var isShowingUpdateRecipe = false
 
-    /// Log a new cook for a recipe.
-    init(recipe: Recipe) {
-        self.recipe = recipe
-        cookToEdit = nil
-        _dishName = State(initialValue: recipe.dish?.name ?? recipe.title)
-        _date = State(initialValue: .now)
-        _isRated = State(initialValue: false)
-        _rating = State(initialValue: 7)
-        _note = State(initialValue: "")
-    }
-
     /// Edit an existing cook.
     init(cook: Cook) {
         recipe = cook.recipe
         cookToEdit = cook
         _dishName = State(initialValue: cook.displayName)
         _date = State(initialValue: cook.date)
-        _isRated = State(initialValue: cook.rating != nil)
-        _rating = State(initialValue: min(max(Int((cook.rating ?? 7).rounded()), 1), 10))
+        _rating = State(initialValue: cook.rating)
         _note = State(initialValue: cook.note ?? "")
+        _kind = State(initialValue: cook.kind)
     }
 
     /// The note, trimmed, or `nil` if blank.
@@ -96,13 +84,9 @@ struct CookFormView: View {
                     isLoading: $isLoadingPhoto
                 )
 
-                Section {
-                    Toggle("Add a rating", isOn: $isRated.animation())
-                    if isRated {
-                        Stepper(value: $rating, in: 1...10) {
-                            Label("\(rating)/10", systemImage: "star.fill")
-                        }
-                    }
+                Section("Rating") {
+                    RatingPicker(rating: $rating)
+                        .padding(.vertical, 4)
                 }
 
                 Section("Note") {
@@ -110,7 +94,13 @@ struct CookFormView: View {
                         .lineLimit(2...8)
                 }
 
-                Section {
+                Section("Details") {
+                    Picker("Made or ate", selection: $kind) {
+                        Text("Not set").tag(CookKind?.none)
+                        ForEach(CookKind.allCases, id: \.self) { kind in
+                            Text(kind.label).tag(CookKind?.some(kind))
+                        }
+                    }
                     DatePicker("Date", selection: $date, displayedComponents: [.date, .hourAndMinute])
                 }
 
@@ -128,7 +118,7 @@ struct CookFormView: View {
                     }
                 }
             }
-            .navigationTitle(cookToEdit == nil ? "Log a Cook" : "Edit Cook")
+            .navigationTitle("Edit Cook")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -166,43 +156,16 @@ struct CookFormView: View {
     private func save() {
         if let cookToEdit {
             updateExistingCook(cookToEdit)
-        } else {
-            insertNewCook()
         }
         dismiss()
-    }
-
-    private func insertNewCook() {
-        guard let recipe else { return }
-
-        // Make sure the recipe has a dish so the cook can share it.
-        recipe.createDishIfNeeded(in: modelContext)
-
-        // If writing the photo fails, the cook is still saved without it.
-        var photoFilename: String?
-        if let newPhotoJPEGData {
-            photoFilename = try? PhotoStorage.save(jpegData: newPhotoJPEGData)
-        }
-
-        let cook = Cook(
-            recipe: recipe,
-            // Record which version of the recipe was followed this time.
-            recipeVersion: recipe.currentVersion,
-            date: date,
-            rating: isRated ? Double(rating) : nil,
-            note: trimmedNote,
-            photoFilename: photoFilename
-        )
-        modelContext.insert(cook)
-        cook.dish = recipe.dish
-        try? modelContext.save()
     }
 
     /// Applies the form's values to an existing cook and cleans up any replaced photo.
     private func updateExistingCook(_ cook: Cook) {
         cook.date = date
-        cook.rating = isRated ? Double(rating) : nil
+        cook.rating = rating
         cook.note = trimmedNote
+        cook.kind = kind
 
         // Casual cooks can be renamed. Reuse a matching dish, or create a new one.
         var previousDish: Dish?
@@ -239,17 +202,6 @@ struct CookFormView: View {
         dismiss()
         modelContext.deleteCook(cookToEdit)
     }
-}
-
-#Preview("Log") {
-    let container = try! ModelContainer(
-        for: Recipe.self, Cook.self,
-        configurations: ModelConfiguration(isStoredInMemoryOnly: true)
-    )
-    let recipe = Recipe(title: "Spaghetti Carbonara")
-    container.mainContext.insert(recipe)
-    return CookFormView(recipe: recipe)
-        .modelContainer(container)
 }
 
 #Preview("Edit") {

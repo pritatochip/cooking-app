@@ -38,6 +38,11 @@ final class Cook {
     /// Only the name is stored here — the image itself lives on disk (see `PhotoStorage`).
     var photoFilename: String?
 
+    /// Whether the user made this food or ate it, saved as `CookKind.rawValue`.
+    /// `nil` means "not specified" — every entry from before this existed, and any
+    /// new entry where the user didn't say. Use `kind` in code instead.
+    var kindRaw: String?
+
     // MARK: Legacy fields
     // Earlier versions of the app asked for several kinds of text. Their contents
     // were copied into `note` at launch (see `migrateLegacyTextIfNeeded`). They're
@@ -59,7 +64,8 @@ final class Cook {
         date: Date = .now,
         rating: Double? = nil,
         note: String? = nil,
-        photoFilename: String? = nil
+        photoFilename: String? = nil,
+        kind: CookKind? = nil
     ) {
         self.id = id
         self.recipe = recipe
@@ -68,6 +74,7 @@ final class Cook {
         self.rating = rating
         self.note = note
         self.photoFilename = photoFilename
+        self.kindRaw = kind?.rawValue
         // New cooks never have legacy text.
         self.caption = nil
         self.notes = ""
@@ -77,7 +84,30 @@ final class Cook {
     }
 }
 
+/// Whether the user cooked the food themselves or ate it (e.g. at a restaurant,
+/// a friend's house, or as leftovers). The raw strings are saved, so never rename them.
+///
+/// Kept deliberately small so it can grow later — for example, an "ate" entry
+/// could point back to the cook it came from (leftovers) without changing these values.
+nonisolated enum CookKind: String, CaseIterable, Sendable {
+    case made
+    case ate
+
+    var label: String {
+        switch self {
+        case .made: "I made it"
+        case .ate: "I ate it"
+        }
+    }
+}
+
 extension Cook {
+    /// Made or ate, or `nil` if not specified.
+    var kind: CookKind? {
+        get { kindRaw.flatMap(CookKind.init(rawValue:)) }
+        set { kindRaw = newValue?.rawValue }
+    }
+
     /// The name to show for this cook.
     ///
     /// - Linked to a recipe: the recipe's *current* title, read live, so renaming a
@@ -89,9 +119,9 @@ extension Cook {
         recipe?.title ?? dish?.name ?? "Untitled"
     }
 
-    /// e.g. "8/10" or "9.5/10", or `nil` if unrated.
+    /// e.g. "8.0/10" or "9.5/10", or `nil` if unrated.
     var ratingText: String? {
-        rating.map { "\($0.formatted(.number.precision(.fractionLength(0...1))))/10" }
+        rating.map { "\($0.formatted(.number.precision(.fractionLength(1))))/10" }
     }
 
     /// Whether this cook followed a saved recipe version that can be built on.

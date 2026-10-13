@@ -75,7 +75,8 @@ struct RecipeDetailView: View {
             }
         }
         .sheet(isPresented: $isShowingLogCook) {
-            CookFormView(recipe: recipe)
+            // "I Made This": the same posting flow, already knowing the recipe and version.
+            AddToFeedView(recipe: recipe)
         }
         .sheet(isPresented: $isShowingEditRecipe) {
             RecipeFormView(recipe: recipe)

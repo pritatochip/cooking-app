@@ -90,14 +90,21 @@ struct RatingLabel: View {
 
     var body: some View {
         Label {
-            Text(rating, format: .number.precision(.fractionLength(0...1)))
+            Text(rating.ratingFormatted)
                 .monospacedDigit()
         } icon: {
             Image(systemName: "star.fill")
                 .foregroundStyle(.orange)
         }
         .font(.appRating)
-        .accessibilityLabel("Rated \(rating.formatted(.number.precision(.fractionLength(0...1)))) out of 10")
+        .accessibilityLabel("Rated \(rating.ratingFormatted) out of 10")
+    }
+}
+
+extension Double {
+    /// A rating with exactly one decimal place: 9 → "9.0", 8.64 → "8.6".
+    var ratingFormatted: String {
+        formatted(.number.precision(.fractionLength(1)))
     }
 }
 

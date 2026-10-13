@@ -67,7 +67,7 @@ struct HomeView: View {
                 }
             }
             .sheet(isPresented: $isShowingQuickLog) {
-                QuickLogView()
+                AddToFeedView()
             }
             .sheet(item: $cookBeingEdited) { cook in
                 CookFormView(cook: cook)

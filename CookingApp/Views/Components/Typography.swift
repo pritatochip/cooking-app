@@ -31,6 +31,8 @@ extension Font {
     static let appBodyEmphasis = custom(AvenirNext.demiBold, size: 17, relativeTo: .body)
     /// Ratings and small statistics.
     static let appRating = custom(AvenirNext.demiBold, size: 15, relativeTo: .subheadline)
+    /// The big number above the rating slider, e.g. "8.7".
+    static let appRatingDisplay = custom(AvenirNext.demiBold, size: 44, relativeTo: .largeTitle)
 
     // MARK: Content (Regular, Medium sparingly)
 
