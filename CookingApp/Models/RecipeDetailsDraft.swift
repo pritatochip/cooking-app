@@ -73,10 +73,57 @@ nonisolated struct RecipeDetailsDraft: Hashable, Sendable {
 
     /// Whether the yield fields differ from another draft's.
     func yieldDiffers(from other: RecipeDetailsDraft) -> Bool {
-        yieldKind != other.yieldKind
-            || yieldAmountText != other.yieldAmountText
-            || yieldUnit != other.yieldUnit
-            || yieldText != other.yieldText
+        yieldFields != other.yieldFields
+    }
+
+    private var yieldFields: [String] {
+        [yieldKind.rawValue, yieldAmountText, yieldUnit, yieldText]
+    }
+
+    // MARK: Imported yield
+
+    /// A yield exactly as an import source wrote it, e.g. "4 to 6 servings",
+    /// and the fields it was read into.
+    struct ImportedYield: Hashable, Sendable {
+        var text: String
+        fileprivate var fields: [String]
+    }
+
+    /// Set by `setImportedYield(_:bareNumberMeansServings:)`. While the user
+    /// leaves the yield fields as imported, the original wording is saved
+    /// alongside the parsed amount and unit.
+    var importedYield: ImportedYield?
+
+    /// Whether the yield fields are still exactly as they were imported.
+    var keepsImportedYieldWording: Bool {
+        importedYield?.fields == yieldFields
+    }
+
+    /// Fills the yield fields from source wording, keeping the wording itself.
+    ///
+    /// "Serves 4", "4 servings", "4 to 6 servings" → Serves; "Makes 18 cookies",
+    /// "1 loaf" → Makes; anything else ("Makes about 2 dozen") → Other, as written.
+    /// A bare number ("4") is read as servings only when the source defines it
+    /// that way (`bareNumberMeansServings`); otherwise it's kept as Other text.
+    mutating func setImportedYield(_ text: String, bareNumberMeansServings: Bool) {
+        let isBareNumber = RecipeYield.isBareNumber(text)
+        yieldAmountText = ""
+        yieldUnit = ""
+        yieldText = ""
+
+        switch RecipeYield.interpret(text) {
+        case let .servings(amount, upper) where bareNumberMeansServings || !isBareNumber:
+            yieldKind = .serves
+            yieldAmountText = RecipeYield.amountText(amount: amount, upper: upper)
+        case let .items(amount, upper, unit):
+            yieldKind = .makes
+            yieldAmountText = RecipeYield.amountText(amount: amount, upper: upper)
+            yieldUnit = unit
+        default:
+            yieldKind = .other
+            yieldText = text
+        }
+        importedYield = ImportedYield(text: text, fields: yieldFields)
     }
 }
 
@@ -139,9 +186,10 @@ extension RecipeVersion {
                 yieldAmount = yield.amount
                 yieldAmountUpper = yield.upper
                 yieldUnit = yield.unit
-                // Original wording is replaced by what the user entered (or
-                // cleared, for Serves/Makes, since it described the old value).
-                yieldText = yield.text
+                // Imported wording ("4 to 6 servings") is kept while the user leaves
+                // the yield as imported. Otherwise it's replaced by what the user
+                // entered (or cleared, for Serves/Makes, since it described the old value).
+                yieldText = details.keepsImportedYieldWording ? details.importedYield?.text : yield.text
                 changed = true
             }
         }

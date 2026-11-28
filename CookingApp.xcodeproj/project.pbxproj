@@ -8,6 +8,7 @@
 
 /* Begin PBXFileReference section */
 		AF7B1C6F30797EB60068C157 /* CookingApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = CookingApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		AF80977330BA52F9000B0EC1 /* CookingAppTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = CookingAppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -16,10 +17,20 @@
 			path = CookingApp;
 			sourceTree = "<group>";
 		};
+		AF80977430BA52F9000B0EC1 /* CookingAppTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = CookingAppTests;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		AF7B1C6C30797EB60068C157 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
+			);
+		};
+		AF80977030BA52F9000B0EC1 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			files = (
 			);
@@ -31,6 +42,7 @@
 			isa = PBXGroup;
 			children = (
 				AF7B1C7130797EB60068C157 /* CookingApp */,
+				AF80977430BA52F9000B0EC1 /* CookingAppTests */,
 				AF7B1C7030797EB60068C157 /* Products */,
 				AF7D12DB3079D5840070719C /* Config */,
 				AF7D12E23079D99E0070719C /* Frameworks */,
@@ -41,6 +53,7 @@
 			isa = PBXGroup;
 			children = (
 				AF7B1C6F30797EB60068C157 /* CookingApp.app */,
+				AF80977330BA52F9000B0EC1 /* CookingAppTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -80,6 +93,24 @@
 			productReference = AF7B1C6F30797EB60068C157 /* CookingApp.app */;
 			productType = "com.apple.product-type.application";
 		};
+		AF80977230BA52F9000B0EC1 /* CookingAppTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AF80977730BA52F9000B0EC1 /* Build configuration list for PBXNativeTarget "CookingAppTests" */;
+			buildPhases = (
+				AF80976F30BA52F9000B0EC1 /* Sources */,
+				AF80977030BA52F9000B0EC1 /* Frameworks */,
+				AF80977130BA52F9000B0EC1 /* Resources */,
+			);
+			buildRules = (
+			);
+			fileSystemSynchronizedGroups = (
+				AF80977430BA52F9000B0EC1 /* CookingAppTests */,
+			);
+			name = CookingAppTests;
+			productName = CookingAppTests;
+			productReference = AF80977330BA52F9000B0EC1 /* CookingAppTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -87,11 +118,14 @@
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = 1;
-				LastSwiftUpdateCheck = 2700;
+				LastSwiftUpdateCheck = 2720;
 				LastUpgradeCheck = 2700;
 				TargetAttributes = {
 					AF7B1C6E30797EB60068C157 = {
 						CreatedOnToolsVersion = 27.0;
+					};
+					AF80977230BA52F9000B0EC1 = {
+						CreatedOnToolsVersion = 27.2;
 					};
 				};
 			};
@@ -112,6 +146,7 @@
 			projectRoot = "";
 			targets = (
 				AF7B1C6E30797EB60068C157 /* CookingApp */,
+				AF80977230BA52F9000B0EC1 /* CookingAppTests */,
 			);
 		};
 /* End PBXProject section */
@@ -122,10 +157,20 @@
 			files = (
 			);
 		};
+		AF80977130BA52F9000B0EC1 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+			);
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		AF7B1C6B30797EB60068C157 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
+		};
+		AF80976F30BA52F9000B0EC1 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			files = (
 			);
@@ -318,6 +363,56 @@
 			};
 			name = Release;
 		};
+		AF80977830BA52F9000B0EC1 /* Debug configuration for PBXNativeTarget "CookingAppTests" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.2;
+				MACOSX_DEPLOYMENT_TARGET = 26.6;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.yourcompany.CookingAppTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = auto;
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/CookingApp.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/CookingApp";
+				XROS_DEPLOYMENT_TARGET = 27.2;
+			};
+			name = Debug;
+		};
+		AF80977930BA52F9000B0EC1 /* Release configuration for PBXNativeTarget "CookingAppTests" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.2;
+				MACOSX_DEPLOYMENT_TARGET = 26.6;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.yourcompany.CookingAppTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = auto;
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/CookingApp.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/CookingApp";
+				XROS_DEPLOYMENT_TARGET = 27.2;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -334,6 +429,14 @@
 			buildConfigurations = (
 				AF7B1C7B30797EB70068C157 /* Debug configuration for PBXNativeTarget "CookingApp" */,
 				AF7B1C7C30797EB70068C157 /* Release configuration for PBXNativeTarget "CookingApp" */,
+			);
+			defaultConfigurationName = Release;
+		};
+		AF80977730BA52F9000B0EC1 /* Build configuration list for PBXNativeTarget "CookingAppTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AF80977830BA52F9000B0EC1 /* Debug configuration for PBXNativeTarget "CookingAppTests" */,
+				AF80977930BA52F9000B0EC1 /* Release configuration for PBXNativeTarget "CookingAppTests" */,
 			);
 			defaultConfigurationName = Release;
 		};

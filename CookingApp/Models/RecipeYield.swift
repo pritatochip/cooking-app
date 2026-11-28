@@ -74,6 +74,9 @@ nonisolated enum RecipeYield {
 
         // "Makes 4" doesn't say 4 of what, so it isn't read as servings; it's shown as written.
         if saysMakes && unit.isEmpty { return nil }
+        // "6 servings (2 cups each)" or "12; 2 loaves" say more than one amount
+        // and unit can hold, so they're kept as written instead.
+        if unit.contains(where: { "()[];,".contains($0) }) { return nil }
 
         if saysServes || isServings(unit) {
             // "Serves 4 people" and "4 servings" are both just servings.
@@ -101,6 +104,11 @@ nonisolated enum RecipeYield {
         case (nil, nil):
             return nil
         }
+    }
+
+    /// Whether text is only a number or range, with no words: "4", "4–6".
+    static func isBareNumber(_ text: String) -> Bool {
+        tidy(text).wholeMatch(of: #/\d+(?:[.,]\d+)?(?:\s*(?:-|–|—|to)\s*\d+(?:[.,]\d+)?)?/#) != nil
     }
 
     // MARK: Structured values

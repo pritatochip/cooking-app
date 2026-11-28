@@ -45,6 +45,9 @@ nonisolated struct ImportDraft: Hashable, Sendable {
     /// The recipe's name as published (kept even if the user renames their copy).
     var originalTitle: String?
     var originalURL: String?
+    /// The link the user pasted, when it differs from `originalURL`
+    /// (e.g. a short link that redirected to the recipe page).
+    var enteredURL: String?
     var importMethod: ImportMethod = .manual
 
     /// `false` when nobody has said where the recipe came from (e.g. a photo or
@@ -180,7 +183,7 @@ extension ImportDraft {
     }
 
     /// Trims text and turns blank text into `nil`.
-    static func clean(_ text: String?) -> String? {
+    nonisolated static func clean(_ text: String?) -> String? {
         guard let trimmed = text?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else {
             return nil
         }
@@ -230,7 +233,8 @@ extension ImportDraft {
             importedAt: .now,
             importMethod: importMethod.rawValue,
             // Kept verbatim (not trimmed) so the source text is never altered.
-            originalText: rawText.flatMap { Self.clean($0) == nil ? nil : $0 }
+            originalText: rawText.flatMap { Self.clean($0) == nil ? nil : $0 },
+            enteredURL: url == nil ? nil : Self.clean(enteredURL)
         )
         context.insert(source)
         recipe.source = source

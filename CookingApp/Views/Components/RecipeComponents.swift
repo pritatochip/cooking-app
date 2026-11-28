@@ -142,17 +142,26 @@ struct RecipeTextView: View {
 
             VStack(alignment: .leading, spacing: 12) {
                 SectionHeading("Instructions")
-                let steps = Self.steps(from: instructions)
-                if steps.isEmpty {
+                let items = Self.stepItems(from: instructions)
+                let stepCount = items.filter { $0.number != nil }.count
+                if items.isEmpty {
                     EmptyLine("No instructions added.")
-                } else if steps.count == 1 {
+                } else if items.count == 1, stepCount == 1 {
                     // A single paragraph reads better without a lone "1".
-                    Text(steps[0])
+                    Text(items[0].text)
                         .lineSpacing(4)
                 } else {
                     VStack(alignment: .leading, spacing: 20) {
-                        ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
-                            StepRow(number: index + 1, text: step)
+                        ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                            if let number = item.number {
+                                StepRow(number: number, text: item.text)
+                            } else {
+                                // A section heading like "For the filling:" — not a numbered step.
+                                Text(item.text)
+                                    .font(.appLabel)
+                                    .foregroundStyle(.secondary)
+                                    .accessibilityAddTraits(.isHeader)
+                            }
                         }
                     }
                 }
@@ -185,6 +194,19 @@ struct RecipeTextView: View {
                 return line.replacing(numbering, with: "", maxReplacements: 1)
             }
             .filter { !$0.isEmpty }
+    }
+
+    /// Steps numbered in order, with section headings ("For the filling:")
+    /// left unnumbered. Headings use the same rule as the stored step sections.
+    static func stepItems(from text: String) -> [(number: Int?, text: String)] {
+        var number = 0
+        return steps(from: text).map { line in
+            if RecipeTextStructurer.sectionTitle(in: line) != nil {
+                return (nil, line)
+            }
+            number += 1
+            return (number, line)
+        }
     }
 }
 

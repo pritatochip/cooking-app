@@ -88,6 +88,10 @@ final class RecipeSource {
     /// editing. `nil` for recipes typed in by hand or saved before this existed.
     var originalText: String?
 
+    /// The link the user pasted when importing, if it differs from
+    /// `originalURL` (e.g. a short link that redirected to the recipe page).
+    var enteredURL: String?
+
     /// The recipe this source describes.
     var recipe: Recipe?
 
@@ -109,7 +113,8 @@ final class RecipeSource {
         importedAt: Date = .now,
         importMethod: String? = nil,
         notes: String? = nil,
-        originalText: String? = nil
+        originalText: String? = nil,
+        enteredURL: String? = nil
     ) {
         self.id = id
         self.sourceTypeRaw = sourceType.rawValue
@@ -122,6 +127,7 @@ final class RecipeSource {
         self.importMethod = importMethod
         self.notes = notes
         self.originalText = originalText
+        self.enteredURL = enteredURL
     }
 
     /// A short, quiet line for the UI, such as:
