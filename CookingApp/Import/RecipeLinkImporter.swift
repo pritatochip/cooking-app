@@ -63,7 +63,9 @@ nonisolated enum RecipeLinkImport: Equatable, Sendable {
 /// 2. `JSONLDGraph` finds every structured-data object on the page.
 /// 3. `SchemaRecipeDecoder` decodes each Recipe object.
 /// 4. `RecipeCandidateSelector` picks the page's own recipe.
-/// 5. `ImportDraft.fromWebRecipe` maps it for Review Recipe.
+/// 5. `RecipeCardHTML` recovers ingredient group headings and notes that the
+///    JSON-LD leaves out, when the rendered recipe card shows them.
+/// 6. `ImportDraft.fromWebRecipe` maps it for Review Recipe.
 ///
 /// Nothing is scraped from the page's visible text: without recipe data,
 /// only the page's declared title, site name, and link are used.
@@ -95,8 +97,19 @@ nonisolated enum RecipeLinkImporter {
         )
 
         switch selection {
-        case .single(let recipe):
-            return .recipe(.fromWebRecipe(recipe, page: page))
+        case .single(var recipe):
+            // JSON-LD lists ingredients flat on many sites, while the recipe card
+            // shows them in groups. Recover those group boundaries when they match.
+            if recipe.ingredientGroups.count == 1, recipe.ingredientGroups[0].title == nil,
+               let groups = RecipeCardHTML.ingredientGroups(in: html, matching: recipe.ingredientGroups[0].lines) {
+                recipe.ingredientGroups = groups
+            }
+            var draft = ImportDraft.fromWebRecipe(recipe, page: page)
+            // Schema.org has no notes field; the recipe card's notes block does.
+            if draft.notes.isEmpty, let notes = RecipeCardHTML.notes(in: html) {
+                draft.notes = notes
+            }
+            return .recipe(draft)
         case .ambiguous(let recipes):
             return .choices(recipes.map { .fromWebRecipe($0, page: page) })
         case .none:

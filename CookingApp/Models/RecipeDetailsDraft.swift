@@ -40,6 +40,8 @@ nonisolated struct RecipeDetailsDraft: Hashable, Sendable {
     var cookTimeMinutes: Int?
     /// Extra time such as resting or chilling.
     var additionalTimeMinutes: Int?
+    /// What the extra time is for, when the source says, e.g. "Chill".
+    var additionalTimeLabel: String?
     /// A total entered by the user or stated by the source.
     /// When `nil`, the total is calculated from the other times instead.
     var totalTimeMinutes: Int?
@@ -140,6 +142,7 @@ extension RecipeVersion {
             prepTimeMinutes: prepTimeMinutes,
             cookTimeMinutes: cookTimeMinutes,
             additionalTimeMinutes: additionalTimeMinutes,
+            additionalTimeLabel: additionalTimeLabel,
             totalTimeMinutes: totalTimeMinutes
         )
         if let yieldAmount {
@@ -206,6 +209,10 @@ extension RecipeVersion {
         if details.additionalTimeMinutes != current.additionalTimeMinutes {
             additionalTimeMinutes = details.additionalTimeMinutes
             additionalTimeText = nil
+            changed = true
+        }
+        if details.additionalTimeLabel != current.additionalTimeLabel {
+            additionalTimeLabel = details.additionalTimeLabel
             changed = true
         }
         if details.totalTimeMinutes != current.totalTimeMinutes {

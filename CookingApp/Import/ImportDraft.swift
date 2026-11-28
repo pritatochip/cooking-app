@@ -33,6 +33,15 @@ nonisolated struct ImportDraft: Hashable, Sendable {
     var instructions = ""
     /// Yield and times. Shown for review and correction before saving.
     var details = RecipeDetailsDraft()
+    /// Recipe-level notes (tips, storage, substitutions) — not ingredient notes.
+    var notes = ""
+    /// A description or headnote, only when a structured source provides one.
+    var headnote = ""
+    /// Heading lines in `ingredients`/`instructions` that a trusted source marked
+    /// as sections (e.g. "Burger Bowls:" from a recipe card). They become sections
+    /// on save even if they wouldn't pass the free-text heading guess. If the user
+    /// edits or deletes one during review, the edited text is what counts.
+    var explicitSectionHeadings: Set<String> = []
 
     // MARK: Where it came from
     var sourceType: RecipeSourceType = .original
@@ -197,7 +206,9 @@ extension ImportDraft {
     /// Turns this draft into a real recipe. This is the single save path for every
     /// way of adding a recipe. It creates:
     /// - the Recipe,
-    /// - Version 1 (from the reviewed ingredients, instructions, yield, and times), set as current,
+    /// - Version 1 (from the reviewed ingredients, instructions, yield, times, and notes),
+    ///   set as current. Its structured ingredients are parsed from this reviewed text,
+    ///   so edits made during review are what gets parsed,
     /// - a RecipeSource recording where it came from,
     /// - a link to a Dish (reusing one with the same name if it exists).
     @MainActor
@@ -217,8 +228,10 @@ extension ImportDraft {
         context.insert(recipe)
 
         // Version 1 is exactly the content the user reviewed, and becomes current.
-        recipe.createFirstVersionIfNeeded(in: context)
+        recipe.createFirstVersionIfNeeded(in: context, explicitHeadings: explicitSectionHeadings)
         recipe.currentVersion?.apply(details)
+        recipe.currentVersion?.notes = Self.clean(notes)
+        recipe.currentVersion?.headnote = Self.clean(headnote)
 
         // Provenance is stored field by field, never squashed into one string.
         // Only details that apply to the chosen kind of source are kept

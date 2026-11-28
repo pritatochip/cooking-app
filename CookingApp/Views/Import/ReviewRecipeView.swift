@@ -18,9 +18,12 @@ struct ReviewRecipeView: View {
     @Environment(\.modelContext) private var modelContext
     @State private var draft: ImportDraft
     @State private var isShowingOriginalText: Bool
+    /// The description field only appears when the source provided one.
+    private let showsDescription: Bool
 
     init(draft: ImportDraft, onSaved: @escaping (Recipe) -> Void) {
         _draft = State(initialValue: draft)
+        showsDescription = ImportDraft.clean(draft.headnote) != nil
         // If nothing could be sorted into ingredients or steps, open the original
         // text right away so the user can copy from it.
         _isShowingOriginalText = State(
@@ -57,6 +60,14 @@ struct ReviewRecipeView: View {
                 Text("Your Recipe")
             }
 
+            if showsDescription {
+                Section("Description") {
+                    TextField("Description", text: $draft.headnote, axis: .vertical)
+                        .font(.appBody)
+                        .lineLimit(2...8)
+                }
+            }
+
             Section {
                 RecipeDetailsFields(details: $draft.details)
             } header: {
@@ -80,7 +91,17 @@ struct ReviewRecipeView: View {
             } header: {
                 Text("Instructions")
             } footer: {
-                Text("One ingredient or step per line. Change anything you like — this becomes Version 1 of your recipe.")
+                Text("One ingredient or step per line. A line ending in “:” (like “Sauce:”) starts a section. Change anything you like — this becomes Version 1 of your recipe.")
+            }
+
+            Section {
+                TextEditor(text: $draft.notes)
+                    .font(.appBody)
+                    .frame(minHeight: 80)
+            } header: {
+                Text("Notes")
+            } footer: {
+                Text("Optional. Tips, storage, or substitutions for the whole recipe.")
             }
 
             if let rawText = draft.rawText {

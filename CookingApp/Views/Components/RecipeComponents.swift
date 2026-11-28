@@ -184,28 +184,41 @@ struct RecipeTextView: View {
             .filter { !$0.isEmpty }
     }
 
-    /// Non-empty lines, with any existing "1." / "2)" / "Step 3:" numbering removed
-    /// (the view adds its own numbers).
-    static func steps(from text: String) -> [String] {
-        let numbering = #/^(?:step\s*\d+[.):]?|\d+[.):])\s*/#.ignoresCase()
-        return text.split(whereSeparator: \.isNewline)
-            .map { line in
-                let line = line.trimmingCharacters(in: .whitespaces)
-                return line.replacing(numbering, with: "", maxReplacements: 1)
-            }
-            .filter { !$0.isEmpty }
-    }
-
-    /// Steps numbered in order, with section headings ("For the filling:")
-    /// left unnumbered. Headings use the same rule as the stored step sections.
+    /// Steps numbered in order, with section and phase headings ("For the filling:")
+    /// left unnumbered. Uses the same rules as the stored step sections, so a
+    /// step like "For the sauce: Whisk…" shows as a "For the sauce:" heading
+    /// above "Whisk…" when the recipe consistently labels its steps.
     static func stepItems(from text: String) -> [(number: Int?, text: String)] {
         var number = 0
-        return steps(from: text).map { line in
-            if RecipeTextStructurer.sectionTitle(in: line) != nil {
-                return (nil, line)
+        var items: [(number: Int?, text: String)] = []
+        for section in RecipeTextStructurer.stepSections(from: text) {
+            if let title = section.title {
+                items.append((nil, "\(title):"))
             }
-            number += 1
-            return (number, line)
+            for step in section.steps {
+                number += 1
+                items.append((number, step.text))
+            }
+        }
+        return items
+    }
+}
+
+/// Recipe-level notes (tips, storage, substitutions), shown after the instructions.
+/// Shows nothing when there are no notes.
+struct RecipeNotesView: View {
+    let notes: String?
+
+    var body: some View {
+        if let notes = ImportDraft.clean(notes) {
+            VStack(alignment: .leading, spacing: 12) {
+                SectionHeading("Notes")
+                Text(notes)
+                    .font(.appBody)
+                    .lineSpacing(4)
+                    .textSelection(.enabled)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }

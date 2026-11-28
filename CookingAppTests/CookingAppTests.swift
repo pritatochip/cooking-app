@@ -63,6 +63,7 @@ struct RecipeDiscoveryTests {
     }
 
     @Test func recipeInsideGraph() throws {
+        let recipe = recipeJSON(extra: ##""@id": "https://example.com/chewy-cookies#recipe", "publisher": {"@id": "#org"}"##)
         let graph = """
         {
           "@context": "https://schema.org",
@@ -71,7 +72,7 @@ struct RecipeDiscoveryTests {
             {"@type": "Organization", "@id": "#org", "name": "Sally's Baking"},
             {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "name": "Cookies"}]},
             {"@type": "WebSite", "name": "Sally's Baking Site"},
-            \(recipeJSON(extra: #""@id": "https://example.com/chewy-cookies#recipe", "publisher": {"@id": "#org"}"#))
+            \(recipe)
           ]
         }
         """
@@ -87,7 +88,8 @@ struct RecipeDiscoveryTests {
     }
 
     @Test func recipeInsideTopLevelArray() throws {
-        let draft = try importedDraft(page("[\(#"{"@type": "Person", "name": "Sally"}"#), \(recipeJSON())]"))
+        let person = #"{"@type": "Person", "name": "Sally"}"#
+        let draft = try importedDraft(page("[" + person + ", " + recipeJSON() + "]"))
         #expect(draft.title == "Chewy Cookies")
     }
 

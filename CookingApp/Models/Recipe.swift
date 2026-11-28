@@ -188,8 +188,10 @@ extension Recipe {
     ///
     /// Safe to call repeatedly — it does nothing once a version exists.
     /// Returns `true` if anything changed.
+    /// - Parameter explicitHeadings: Section heading lines a trusted import source
+    ///   provided (see `RecipeTextStructurer.groups(from:explicitHeadings:)`).
     @discardableResult
-    func createFirstVersionIfNeeded(in context: ModelContext) -> Bool {
+    func createFirstVersionIfNeeded(in context: ModelContext, explicitHeadings: Set<String> = []) -> Bool {
         guard versions.isEmpty else {
             // Repair case: versions exist but none is marked current.
             // Pick the newest one so the recipe still has a primary version.
@@ -208,7 +210,7 @@ extension Recipe {
         )
         context.insert(version)
         version.recipe = self
-        version.buildStructureFromTextIfNeeded(in: context)
+        version.buildStructureFromTextIfNeeded(in: context, explicitHeadings: explicitHeadings)
         currentVersion = version
 
         for cook in cooks where cook.recipeVersion == nil {

@@ -140,6 +140,7 @@ struct RecipeDetailView: View {
                 ingredients: recipe.displayIngredients,
                 instructions: recipe.displayInstructions
             )
+            RecipeNotesView(notes: recipe.currentVersion?.notes)
         }
     }
 

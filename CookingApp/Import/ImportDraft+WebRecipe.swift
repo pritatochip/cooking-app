@@ -4,7 +4,6 @@
 //
 
 import Foundation
-import os
 
 /// The page a recipe was imported from.
 nonisolated struct WebRecipePage: Equatable, Sendable {
@@ -26,7 +25,6 @@ nonisolated struct WebRecipePage: Equatable, Sendable {
 extension ImportDraft {
     // Extension members default to the main actor in this target, so these are
     // marked `nonisolated` to run off the main thread with the importer.
-    private nonisolated static let logger = Logger(subsystem: "CookingApp", category: "RecipeImport")
 
     /// A draft from a structured recipe. Only fields the page actually states
     /// are filled; everything else stays blank for the user to add.
@@ -38,9 +36,16 @@ extension ImportDraft {
         // Recipe content.
         draft.title = recipe.name ?? ""
         draft.originalTitle = recipe.name
-        draft.ingredients = text(from: recipe.ingredientGroups)
-        draft.instructions = text(from: recipe.instructionGroups)
+        // Section titles came from the source's own structure, so they're marked
+        // as explicit headings and kept on save without the free-text guess.
+        let ingredients = text(from: recipe.ingredientGroups)
+        let instructions = text(from: recipe.instructionGroups)
+        draft.ingredients = ingredients.text
+        draft.instructions = instructions.text
+        draft.explicitSectionHeadings = ingredients.headings.union(instructions.headings)
         draft.imageURL = recipe.imageURL
+        // The page's own description, shown in Review so it can be edited or removed.
+        draft.headnote = recipe.description ?? ""
 
         // Yield and times. Google's recipe guidelines define a bare-number
         // recipeYield as a number of servings, so "4" here means "Serves 4".
@@ -93,22 +98,20 @@ extension ImportDraft {
     }
 
     /// Lines for the ingredient or instruction text field. A group's title is
-    /// written as a "Title:" line, which is how sections are stored and shown.
-    nonisolated static func text(from groups: [RecipeTextStructurer.Group]) -> String {
+    /// written as a "Title:" line — the editable form Review Recipe shows — and
+    /// returned in `headings`, so it's saved as a section even if it has digits
+    /// or is long ("Step 1: The Dough").
+    nonisolated static func text(from groups: [RecipeTextStructurer.Group]) -> (text: String, headings: Set<String>) {
         var lines: [String] = []
+        var headings: Set<String> = []
         for group in groups {
-            if let title = group.title?.trimmingCharacters(in: CharacterSet(charactersIn: ": ")), !title.isEmpty {
+            if let title = group.title?.trimmingCharacters(in: CharacterSet(charactersIn: ": ").union(.whitespaces)), !title.isEmpty {
                 let heading = "\(title):"
-                if RecipeTextStructurer.sectionTitle(in: heading) != nil {
-                    lines.append(heading)
-                } else {
-                    // A title that wouldn't be recognized as a heading (e.g. it has
-                    // digits) would turn into an ingredient or step, so it's left out.
-                    logger.debug("Left out section title that can't be stored as a heading: \(title, privacy: .public)")
-                }
+                lines.append(heading)
+                headings.insert(heading)
             }
             lines.append(contentsOf: group.lines)
         }
-        return lines.joined(separator: "\n")
+        return (lines.joined(separator: "\n"), headings)
     }
 }

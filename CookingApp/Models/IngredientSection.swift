@@ -107,6 +107,23 @@ final class Ingredient {
         name != nil || quantity != nil || unitText != nil
     }
 
+    /// Whether any structured field at all has a value.
+    var hasAnyParsedValue: Bool {
+        quantity != nil || quantityUpper != nil || quantityText != nil || unitText != nil
+            || normalizedUnit != nil || name != nil || preparation != nil
+    }
+
+    /// Fills structured fields from a parse of `rawText`. `rawText` itself is never changed.
+    func applyParsedValues(_ parsed: IngredientParser.Parsed) {
+        quantity = parsed.quantity
+        quantityUpper = parsed.quantityUpper
+        quantityText = parsed.quantityText
+        unitText = parsed.unitText
+        normalizedUnit = parsed.normalizedUnit
+        name = parsed.name
+        preparation = parsed.preparation
+    }
+
     /// The best name to show: the parsed name, or the original line.
     var displayName: String {
         name ?? rawText

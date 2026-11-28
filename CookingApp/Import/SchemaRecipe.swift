@@ -93,19 +93,22 @@ nonisolated enum SchemaRecipeDecoder {
     static func ingredientGroups(_ value: Any?, in graph: JSONLDGraph) -> [RecipeTextStructurer.Group] {
         var groups: [RecipeTextStructurer.Group] = [RecipeTextStructurer.Group(title: nil, lines: [])]
 
-        func add(_ value: Any, depth: Int) {
+        /// - Parameter path: The names of the groups this value sits inside.
+        func add(_ value: Any, path: [String], depth: Int) {
             guard depth < 6 else { return }
             let value = graph.resolve(value)
             if let string = value as? String {
                 groups[groups.count - 1].lines.append(contentsOf: HTMLText.lines(string))
             } else if let array = value as? [Any] {
-                array.forEach { add($0, depth: depth + 1) }
+                array.forEach { add($0, path: path, depth: depth + 1) }
             } else if let object = value as? [String: Any] {
                 if let items = object["itemListElement"] ?? object["recipeIngredient"] {
-                    // A named group of ingredients, e.g. {"name": "Dough", "itemListElement": [...]}.
-                    groups.append(RecipeTextStructurer.Group(title: text(object["name"]), lines: []))
-                    add(items, depth: depth + 1)
-                    groups.append(RecipeTextStructurer.Group(title: nil, lines: []))
+                    // A named group, e.g. {"name": "Dough", "itemListElement": [...]}.
+                    // Nested groups keep their full path: "Cake – Chocolate Frosting".
+                    let innerPath = path + [text(object["name"])].compactMap { $0 }
+                    groups.append(RecipeTextStructurer.Group(title: sectionTitle(innerPath), lines: []))
+                    add(items, path: innerPath, depth: depth + 1)
+                    groups.append(RecipeTextStructurer.Group(title: sectionTitle(path), lines: []))
                 } else if let line = ingredientLine(from: object) {
                     groups[groups.count - 1].lines.append(line)
                 }
@@ -114,8 +117,15 @@ nonisolated enum SchemaRecipeDecoder {
             }
         }
 
-        if let value { add(value, depth: 0) }
-        return groups.filter { !$0.lines.isEmpty || $0.title != nil }
+        if let value { add(value, path: [], depth: 0) }
+        return groups.filter { !$0.lines.isEmpty }
+    }
+
+    /// One readable title for a group path, e.g. ["Cake", "Frosting"] → "Cake – Frosting".
+    private static func sectionTitle(_ path: [String]) -> String? {
+        let names = path.map { $0.trimmingCharacters(in: CharacterSet(charactersIn: ": ").union(.whitespaces)) }
+            .filter { !$0.isEmpty }
+        return names.isEmpty ? nil : names.joined(separator: " – ")
     }
 
     /// Text for an ingredient object (e.g. a PropertyValue): its "text", or its
@@ -132,45 +142,90 @@ nonisolated enum SchemaRecipeDecoder {
 
     /// Steps from a string, a list of strings, HowToStep objects, or HowToSection
     /// objects (any nesting), in page order. A section's name becomes its group
-    /// title. Each HowToStep stays one step even if its text has line breaks.
+    /// title (nested sections join their names: "Cake – Frosting"). Each HowToStep
+    /// stays one step even if its text has line breaks.
+    ///
+    /// Some sites name each step with a short phase label separate from its text
+    /// ({"name": "For the sauce", "text": "Whisk your sauce."}). When at least two
+    /// steps carry such labels, each label starts a titled group, so the phase is
+    /// kept as a section rather than lost. Names that just repeat the step's text,
+    /// or say "Step 2", are ignored.
     static func instructionGroups(_ value: Any?, in graph: JSONLDGraph) -> [RecipeTextStructurer.Group] {
-        var groups: [RecipeTextStructurer.Group] = [RecipeTextStructurer.Group(title: nil, lines: [])]
+        struct Step { var text: String; var label: String? }
+        struct Section { var path: [String]; var steps: [Step] }
+        var sections: [Section] = [Section(path: [], steps: [])]
 
-        func addStep(_ step: String) {
-            groups[groups.count - 1].lines.append(step)
+        func addStep(_ text: String, label: String? = nil) {
+            sections[sections.count - 1].steps.append(Step(text: text, label: label))
         }
 
-        func add(_ value: Any, depth: Int) {
+        func add(_ value: Any, path: [String], depth: Int) {
             guard depth < 8 else { return }
             let value = graph.resolve(value)
             if let string = value as? String {
                 // A plain string may hold several steps on separate lines.
-                HTMLText.lines(string).forEach(addStep)
+                HTMLText.lines(string).forEach { addStep($0) }
             } else if let array = value as? [Any] {
-                array.forEach { add($0, depth: depth + 1) }
+                array.forEach { add($0, path: path, depth: depth + 1) }
             } else if let object = value as? [String: Any] {
                 let isSection = JSONLDGraph.isType(object, "HowToSection")
                 if let items = object["itemListElement"] ?? object["steps"] {
                     if isSection {
-                        groups.append(RecipeTextStructurer.Group(title: text(object["name"]), lines: []))
-                        add(items, depth: depth + 1)
-                        groups.append(RecipeTextStructurer.Group(title: nil, lines: []))
+                        let innerPath = path + [text(object["name"])].compactMap { $0 }
+                        sections.append(Section(path: innerPath, steps: []))
+                        add(items, path: innerPath, depth: depth + 1)
+                        sections.append(Section(path: path, steps: []))
                     } else if let text = object["text"] as? String, let step = stepText(["text": text]) {
                         // A HowToStep whose text lives on the step itself. (A list's
                         // "name", like "Instructions", is a label — not a step.)
-                        addStep(step)
+                        addStep(step, label: stepLabel(object["name"], text: step))
                     } else {
                         // A step or list made of directions/tips: read them in order.
-                        add(items, depth: depth + 1)
+                        add(items, path: path, depth: depth + 1)
                     }
                 } else if let step = stepText(object) {
-                    addStep(step)
+                    addStep(step, label: stepLabel(object["name"], text: step))
                 }
             }
         }
 
-        if let value { add(value, depth: 0) }
+        if let value { add(value, path: [], depth: 0) }
+
+        // Step labels count only when the recipe consistently uses them.
+        let labelCount = sections.flatMap(\.steps).filter { $0.label != nil }.count
+        let usesLabels = labelCount >= 2
+
+        var groups: [RecipeTextStructurer.Group] = []
+        for section in sections where !section.steps.isEmpty {
+            groups.append(RecipeTextStructurer.Group(title: sectionTitle(section.path), lines: []))
+            for step in section.steps {
+                if usesLabels, let label = step.label {
+                    let title = sectionTitle(section.path + [label])
+                    // Consecutive steps with the same label share one section.
+                    if groups[groups.count - 1].title != title || groups[groups.count - 1].lines.isEmpty {
+                        groups.append(RecipeTextStructurer.Group(title: title, lines: []))
+                    }
+                }
+                groups[groups.count - 1].lines.append(step.text)
+            }
+        }
         return groups.filter { !$0.lines.isEmpty }
+    }
+
+    /// A step's `name` when it's a short phase label ("For the sauce", "Assemble"),
+    /// not a copy or truncation of the step's text and not "Step 3".
+    static func stepLabel(_ value: Any?, text: String) -> String? {
+        guard let name = self.text(value)?.trimmingCharacters(in: CharacterSet(charactersIn: ":").union(.whitespaces)),
+              !name.isEmpty, name.count <= 60, name.split(separator: " ").count <= 8,
+              name.contains(where: \.isLetter),
+              !".!?…".contains(name.last ?? " "),
+              name.wholeMatch(of: #/(?i)(step\s*)?\d+\.?/#) == nil
+        else { return nil }
+
+        func letters(_ string: String) -> String { string.lowercased().filter { $0.isLetter || $0.isNumber } }
+        // Sites often fill "name" with the start of the step itself.
+        guard !letters(text).hasPrefix(letters(name)) else { return nil }
+        return name
     }
 
     /// The instruction text of a step: its "text", falling back to "name"
