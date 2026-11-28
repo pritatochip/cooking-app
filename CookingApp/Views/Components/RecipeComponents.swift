@@ -86,29 +86,34 @@ struct PhotoPlaceholder: View {
 
 // MARK: - Provenance
 
-/// The recipe's provenance line in a quiet style. Tappable when there's a web link.
+/// The recipe's provenance in a quiet style, always left-aligned:
+/// "Adapted from Sally's Baking Addiction", then "Original recipe ↗" when
+/// there's a web link.
 struct SourceAttributionView: View {
     let recipe: Recipe
-    /// Whether to open the source link when tapped (off inside list rows).
+    /// Whether to show the link to the original (off inside list rows).
     var isLinked = true
 
     var body: some View {
         if let text = recipe.attributionText {
-            if isLinked, let link = recipe.sourceLink {
-                Link(destination: link) {
-                    HStack(spacing: 4) {
-                        Text(text)
-                        Image(systemName: "arrow.up.right")
-                            .imageScale(.small)
-                    }
-                }
-                .font(.appSubheadline)
-                .foregroundStyle(.secondary)
-            } else {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(text)
-                    .font(.appSubheadline)
-                    .foregroundStyle(.secondary)
+                if isLinked, let link = recipe.sourceLink {
+                    // Kept separate from the attribution text: a long, wrapping
+                    // link label would otherwise be centered like a button.
+                    Link(destination: link) {
+                        HStack(spacing: 4) {
+                            Text("Original recipe")
+                            Image(systemName: "arrow.up.right")
+                                .imageScale(.small)
+                        }
+                    }
+                    .accessibilityHint("Opens the source in your browser")
+                }
             }
+            .font(.appSubheadline)
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.leading)
         }
     }
 }

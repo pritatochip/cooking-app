@@ -23,9 +23,65 @@ final class RecipeVersion {
     /// the recipe's `currentVersion` decides which version is the primary one.
     var versionNumber: Int
 
+    // MARK: Source text
+    // The ingredients and instructions exactly as the user typed or reviewed them.
+    // These are the source of truth: the structured sections below are built
+    // from them and never replace them.
     var ingredients: String
     var instructions: String
     var createdAt: Date
+
+    // MARK: Details
+    // Every detail is optional — recipes can be incomplete.
+    // New properties must stay optional or have a default value so SwiftData
+    // can upgrade existing stores automatically.
+
+    /// The description or headnote that introduces the recipe.
+    var headnote: String?
+
+    /// Recipe-level notes (tips, storage, substitutions), kept separate from
+    /// ingredient preparation notes and from the steps.
+    var notes: String?
+
+    /// The yield exactly as written, e.g. "Makes 18 cookies" or "Serves 4–6".
+    var yieldText: String?
+    /// The parsed yield amount, e.g. 18, or 4 for "4–6".
+    var yieldAmount: Double?
+    /// The upper end of a yield range, e.g. 6 for "4–6".
+    var yieldAmountUpper: Double?
+    /// What the yield counts, e.g. "cookies" or "servings".
+    var yieldUnit: String?
+
+    // Times are stored in whole minutes so they can be added and compared.
+    // The `…Text` fields keep the original wording, e.g. "1 hour 20 minutes".
+    var prepTimeMinutes: Int?
+    var prepTimeText: String?
+    var cookTimeMinutes: Int?
+    var cookTimeText: String?
+    /// Extra time such as chilling, resting, or rising.
+    var additionalTimeMinutes: Int?
+    /// What the extra time is for, e.g. "Chill" or "Rest".
+    var additionalTimeLabel: String?
+    var additionalTimeText: String?
+    /// The total time as stated by the source. May differ from the sum of the
+    /// parts, so it's stored separately — see `effectiveTotalTimeMinutes`.
+    var totalTimeMinutes: Int?
+    var totalTimeText: String?
+
+    // MARK: Structured content
+
+    /// Ingredient groups such as "Dough" and "Filling". Deleted with the version.
+    @Relationship(deleteRule: .cascade, inverse: \IngredientSection.version)
+    var ingredientSections: [IngredientSection] = []
+
+    /// Step groups. Deleted with the version.
+    @Relationship(deleteRule: .cascade, inverse: \InstructionSection.version)
+    var instructionSections: [InstructionSection] = []
+
+    /// Which format the structured content was built with. `0` means it hasn't
+    /// been built yet (a version saved before structured recipes existed).
+    /// Used to make the migration run exactly once per version.
+    var structureFormat: Int = 0
 
     /// A short description of what changed, e.g. "Less sugar, more vanilla."
     var changeSummary: String?

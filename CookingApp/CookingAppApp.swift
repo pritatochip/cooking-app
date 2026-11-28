@@ -19,13 +19,15 @@ struct CookingAppApp: App {
     init() {
         do {
             modelContainer = try ModelContainer(
-                for: Recipe.self, Cook.self, RecipeVersion.self, RecipeSource.self, Dish.self
+                for: Recipe.self, Cook.self, RecipeVersion.self, RecipeSource.self, Dish.self,
+                IngredientSection.self, Ingredient.self, InstructionSection.self, InstructionStep.self
             )
         } catch {
             fatalError("Could not create the SwiftData container: \(error)")
         }
 
-        // Fill in versions, sources, and dishes for recipes saved before they existed.
+        // Fill in versions, sources, dishes, and structured ingredients/steps
+        // for recipes saved before they existed.
         // Runs before any screen appears, and does nothing if already done.
         RecipeMigration.migrateLegacyRecipes(in: modelContainer.mainContext)
     }

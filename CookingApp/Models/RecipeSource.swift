@@ -83,6 +83,11 @@ final class RecipeSource {
 
     var notes: String?
 
+    /// The full text the recipe was imported from (read from photos or
+    /// screenshots, or pasted), exactly as captured, before any parsing or
+    /// editing. `nil` for recipes typed in by hand or saved before this existed.
+    var originalText: String?
+
     /// The recipe this source describes.
     var recipe: Recipe?
 
@@ -103,7 +108,8 @@ final class RecipeSource {
         originalURL: String? = nil,
         importedAt: Date = .now,
         importMethod: String? = nil,
-        notes: String? = nil
+        notes: String? = nil,
+        originalText: String? = nil
     ) {
         self.id = id
         self.sourceTypeRaw = sourceType.rawValue
@@ -115,6 +121,7 @@ final class RecipeSource {
         self.importedAt = importedAt
         self.importMethod = importMethod
         self.notes = notes
+        self.originalText = originalText
     }
 
     /// A short, quiet line for the UI, such as:

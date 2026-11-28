@@ -31,6 +31,8 @@ nonisolated struct ImportDraft: Hashable, Sendable {
     var title = ""
     var ingredients = ""
     var instructions = ""
+    /// Yield and times. Shown for review and correction before saving.
+    var details = RecipeDetailsDraft()
 
     // MARK: Where it came from
     var sourceType: RecipeSourceType = .original
@@ -57,8 +59,8 @@ nonisolated struct ImportDraft: Hashable, Sendable {
     /// Whether the import was guessed rather than clearly structured, so the user
     /// should look it over. Shown as a simple message — never as a score.
     var needsReview = false
-    /// The full text read from photos or pasted in, kept only during review so the
-    /// user can copy from it. It is not saved with the recipe.
+    /// The full text read from photos or pasted in, shown during review so the
+    /// user can copy from it. Saved unchanged as `RecipeSource.originalText`.
     var rawText: String?
 
     /// A blank draft for "Create My Own".
@@ -192,7 +194,7 @@ extension ImportDraft {
     /// Turns this draft into a real recipe. This is the single save path for every
     /// way of adding a recipe. It creates:
     /// - the Recipe,
-    /// - Version 1 (from the reviewed ingredients and instructions), set as current,
+    /// - Version 1 (from the reviewed ingredients, instructions, yield, and times), set as current,
     /// - a RecipeSource recording where it came from,
     /// - a link to a Dish (reusing one with the same name if it exists).
     @MainActor
@@ -213,6 +215,7 @@ extension ImportDraft {
 
         // Version 1 is exactly the content the user reviewed, and becomes current.
         recipe.createFirstVersionIfNeeded(in: context)
+        recipe.currentVersion?.apply(details)
 
         // Provenance is stored field by field, never squashed into one string.
         // Only details that apply to the chosen kind of source are kept
@@ -225,7 +228,9 @@ extension ImportDraft {
             originalTitle: usesOriginalTitle ? Self.clean(originalTitle) : nil,
             originalURL: url,
             importedAt: .now,
-            importMethod: importMethod.rawValue
+            importMethod: importMethod.rawValue,
+            // Kept verbatim (not trimmed) so the source text is never altered.
+            originalText: rawText.flatMap { Self.clean($0) == nil ? nil : $0 }
         )
         context.insert(source)
         recipe.source = source

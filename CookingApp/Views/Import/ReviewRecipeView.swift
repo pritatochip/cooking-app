@@ -57,6 +57,16 @@ struct ReviewRecipeView: View {
                 Text("Your Recipe")
             }
 
+            Section {
+                RecipeDetailsFields(details: $draft.details)
+            } header: {
+                Text("Servings & Time")
+            } footer: {
+                Text(draft.isImported
+                     ? "Optional. Check these against the original — imports can misread them. Leave Total blank to add up the times."
+                     : "Optional. Leave Total blank to add up the times.")
+            }
+
             Section("Ingredients") {
                 TextEditor(text: $draft.ingredients)
                     .font(.appBody)
@@ -82,7 +92,7 @@ struct ReviewRecipeView: View {
                             .frame(minHeight: 200, maxHeight: 360)
                     }
                 } footer: {
-                    Text("For reference while you review. Copy anything that was missed into the fields above. This text isn't saved.")
+                    Text("For reference while you review. Copy anything that was missed into the fields above. A copy is kept with the recipe's source.")
                 }
             }
 

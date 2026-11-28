@@ -139,6 +139,11 @@ extension Recipe {
         context.insert(version)
         version.recipe = self
         version.parentVersion = parent
+        // Keep the headnote, yield, times, and notes of the version it was adapted from.
+        if let parent {
+            version.copyDetails(from: parent)
+        }
+        version.buildStructureFromTextIfNeeded(in: context)
         makeCurrent(version)
         return version
     }
@@ -203,6 +208,7 @@ extension Recipe {
         )
         context.insert(version)
         version.recipe = self
+        version.buildStructureFromTextIfNeeded(in: context)
         currentVersion = version
 
         for cook in cooks where cook.recipeVersion == nil {

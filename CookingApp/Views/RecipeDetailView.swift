@@ -120,6 +120,9 @@ struct RecipeDetailView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            .multilineTextAlignment(.leading)
+            // Lines up with Ingredients and Instructions instead of sizing to its text.
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.top, 8)
     }
@@ -128,6 +131,10 @@ struct RecipeDetailView: View {
 
     private var recipePane: some View {
         VStack(alignment: .leading, spacing: 28) {
+            // Yield and times, only when known.
+            if let version = recipe.currentVersion {
+                RecipeMetadataView(version: version)
+            }
             madeThisButton
             RecipeTextView(
                 ingredients: recipe.displayIngredients,
@@ -203,6 +210,7 @@ struct RecipeDetailView: View {
     )
     context.insert(recipe)
     recipe.createFirstVersionIfNeeded(in: context)
+    recipe.currentVersion?.apply(RecipeDetailsDraft(yieldAmountText: "4", prepTimeMinutes: 20, cookTimeMinutes: 35))
     recipe.createSourceIfNeeded(in: context, importMethod: "manual")
     context.insert(Cook(recipe: recipe, recipeVersion: recipe.currentVersion, rating: 8, note: "Creamy! More pepper next time."))
     return NavigationStack {

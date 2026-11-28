@@ -56,6 +56,8 @@ struct VersionDetailView: View {
                     .controlSize(.large)
                 }
 
+                RecipeMetadataView(version: version)
+
                 RecipeTextView(ingredients: version.ingredients, instructions: version.instructions)
             }
             .padding(.horizontal, 20)

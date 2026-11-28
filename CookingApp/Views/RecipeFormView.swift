@@ -9,7 +9,8 @@ import SwiftData
 /// A form for editing an existing recipe. Presented as a sheet.
 ///
 /// Changing ingredients or instructions saves a new version; changing only the
-/// title or source link does not. (New recipes are created through `AddRecipeView`
+/// title, source link, yield, or times does not (yield and time corrections are
+/// saved onto the current version). (New recipes are created through `AddRecipeView`
 /// and `ReviewRecipeView`, so every creation method shares one save path.)
 struct RecipeFormView: View {
     /// The recipe being edited.
@@ -22,6 +23,7 @@ struct RecipeFormView: View {
     @State private var sourceURL: String
     @State private var ingredients: String
     @State private var instructions: String
+    @State private var details: RecipeDetailsDraft
 
     // Shown when ingredients/instructions changed, before saving a new version.
     @State private var isShowingVersionPrompt = false
@@ -34,6 +36,7 @@ struct RecipeFormView: View {
         _sourceURL = State(initialValue: recipe.displaySourceURL ?? "")
         _ingredients = State(initialValue: recipe.displayIngredients)
         _instructions = State(initialValue: recipe.displayInstructions)
+        _details = State(initialValue: recipe.currentVersion?.detailsDraft ?? RecipeDetailsDraft())
     }
 
     /// The title with surrounding spaces removed, so "   " counts as empty.
@@ -50,6 +53,14 @@ struct RecipeFormView: View {
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+                }
+
+                Section {
+                    RecipeDetailsFields(details: $details)
+                } header: {
+                    Text("Servings & Time")
+                } footer: {
+                    Text("Optional. Leave Total blank to add up the times.")
                 }
 
                 Section("Ingredients") {
@@ -140,12 +151,22 @@ struct RecipeFormView: View {
 
         if createVersion {
             let summary = changeSummary.trimmingCharacters(in: .whitespacesAndNewlines)
-            recipe.createNewVersion(
+            // The new version starts with the current version's details;
+            // `apply` then saves only the ones edited here.
+            let version = recipe.createNewVersion(
                 ingredients: ingredients,
                 instructions: instructions,
                 changeSummary: summary.isEmpty ? nil : summary,
                 in: modelContext
             )
+            version.apply(details)
+        } else {
+            // Yield and time corrections update the current version in place.
+            // (`apply` does nothing if they weren't changed.)
+            if recipe.currentVersion == nil {
+                recipe.createFirstVersionIfNeeded(in: modelContext)
+            }
+            recipe.currentVersion?.apply(details)
         }
     }
 }
